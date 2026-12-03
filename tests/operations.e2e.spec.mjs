@@ -1945,7 +1945,7 @@ test('別タブで保存領域が全消去されたら古い画面は再書き�
   const stale=await context.newPage();
   await openApp(stale);
   if(await stale.locator('#birthday-notices').isVisible()){
-   await stale.locator('#birthday-notices').getByRole('button',{name:'あとで閉じる'}).click();
+   await stale.locator('#birthday-notices').getByRole('button',{name:'閉じる',exact:true}).click();
   }
   const other=await context.newPage();
   await openApp(other);

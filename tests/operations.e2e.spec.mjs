@@ -680,7 +680,7 @@ test('暗号化バックアップは復号した選択ファイルだけを復�
  await expect(editor).toContainText(`選択中：${filename}／暗号化バックアップ`);
  await expect(restore).toBeDisabled();
  expect(await savedRoot(page)).toEqual(before);
- await editor.getByLabel('バックアップ用パスワード').fill(password);
+ await editor.getByLabel('バックアップ用パスワード',{exact:true}).fill(password);
  await editor.getByRole('button',{name:'バックアップ内容を確認'}).click();
  await expect(editor).toContainText('全店舗バックアップ：暗号化復元の見本店');
 

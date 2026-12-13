@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import {encryptBackupText} from '../crypto-backup.js';
 
 test('従業員管理で退職日が過ぎた人だけ退職者ページへ自動で表示',async({page})=>{
  await openApp(page);
@@ -621,19 +622,36 @@ test('localStorage保存失敗時は画面と保存データを変更前へ戻�
 
 test('バックアップ復元は実際の画面とlocalStorageを復元データへ置き換える',async({page})=>{
  await openApp(page);
- const candidate=await savedRoot(page);
+ const before=await savedRoot(page);
+ const candidate=structuredClone(before);
  const store=candidate.stores.find(s=>s.id===candidate.activeStoreId);
  store.store='復元確認店';
  store.weeks[store.current].days[0].notes='復元テスト成功';
 
  await page.locator('#settings').click();
  await page.locator('#backup').click();
- await page.locator('#editor input[type=file]').setInputFiles(backupFile(candidate));
- await page.locator('#editor').getByRole('button',{name:'バックアップ内容を確認'}).click();
- await expect(page.locator('#editor')).toContainText('全店舗バックアップ：復元確認店');
+ const editor=page.locator('#editor');
+ const chooser=editor.locator('input[type=file]');
+ const verify=editor.getByRole('button',{name:'バックアップ内容を確認'});
+ const restore=editor.getByRole('button',{name:'確認したバックアップで全店舗を復元'});
+ await chooser.setInputFiles(backupFile(before,'最初に選んだファイル.json'));
+ await verify.click();
+ await expect(restore).toBeEnabled();
+ const filename='復元する全店舗ファイル.json';
+ await chooser.setInputFiles(backupFile(candidate,filename));
+ await expect(restore).toBeDisabled();
+ expect(await savedRoot(page)).toEqual(before);
+ await verify.click();
+ await expect(editor).toContainText('全店舗バックアップ：復元確認店');
 
- page.on('dialog',dialog=>dialog.accept());
- await page.locator('#editor').getByRole('button',{name:'確認したバックアップで全店舗を復元'}).click();
+ let confirmation='';
+ page.once('dialog',dialog=>{
+  confirmation=dialog.message();
+  return dialog.accept();
+ });
+ await restore.click();
+ expect(confirmation).toContain(`復元ファイル：${filename}`);
+ expect(confirmation).not.toContain('最初に選んだファイル.json');
  await page.locator('#settings-back').click();
 
  await expect(page.locator('#store-name')).toHaveText('復元確認店');
@@ -641,6 +659,40 @@ test('バックアップ復元は実際の画面とlocalStorageを復元デー�
  expect(await savedRoot(page)).toEqual(candidate);
 });
 
+
+test('暗号化バックアップは復号した選択ファイルだけを復元できる',async({page})=>{
+ await openApp(page);
+ const before=await savedRoot(page);
+ const candidate=structuredClone(before);
+ candidate.stores.find(s=>s.id===candidate.activeStoreId).store='暗号化復元の見本店';
+ const filename='暗号化した復元見本.shiftbackup';
+ const password='fictional-backup-password';
+ const plainText=backupFile(candidate).buffer.toString();
+ const encrypted=await encryptBackupText(plainText,password,'2026-09-26T00:00:00.000Z');
+
+ await page.locator('#settings').click();
+ await page.locator('#backup').click();
+ const editor=page.locator('#editor');
+ const restore=editor.getByRole('button',{name:'確認したバックアップで全店舗を復元'});
+ await editor.locator('input[type=file]').setInputFiles({
+  name:filename,mimeType:'application/json',buffer:Buffer.from(encrypted)
+ });
+ await expect(editor).toContainText(`選択中：${filename}／暗号化バックアップ`);
+ await expect(restore).toBeDisabled();
+ expect(await savedRoot(page)).toEqual(before);
+ await editor.getByLabel('バックアップ用パスワード',{exact:true}).fill(password);
+ await editor.getByRole('button',{name:'バックアップ内容を確認'}).click();
+ await expect(editor).toContainText('全店舗バックアップ：暗号化復元の見本店');
+
+ let confirmation='';
+ page.once('dialog',dialog=>{
+  confirmation=dialog.message();
+  return dialog.accept();
+ });
+ await restore.click();
+ expect(confirmation).toContain(`復元ファイル：${filename}`);
+ expect(await savedRoot(page)).toEqual(candidate);
+});
 
 test('バックアップ画面は作成と復元を分け、復元時の注意を明示する',async({page})=>{
  await openApp(page);
@@ -1114,10 +1166,17 @@ test('印刷時は名前と時間を9.5ptで表示し、長い組み合わせだ
 
 test('店舗単位バックアップ復元は現在店舗だけを置き換え他店舗を保持する',async({page})=>{
  await openApp(page);
+ await page.evaluate(key=>{
+  const root=JSON.parse(localStorage.getItem(key));
+  const active=root.stores.find(store=>store.id===root.activeStoreId);
+  root.stores.push({...structuredClone(active),id:'backup-test-second-store',store:'保存維持の見本店'});
+  localStorage.setItem(key,JSON.stringify(root));
+ },STORAGE_KEY);
+ await page.reload();
  const before=await savedRoot(page);
  const activeId=before.activeStoreId;
- const other=before.stores.find(s=>s.id!==activeId);
- if(!other)test.skip(true,'複数店舗が必要');
+ const other=before.stores.find(s=>s.id==='backup-test-second-store');
+ expect(other?.store).toBe('保存維持の見本店');
 
  const source=structuredClone(before);
  source.stores=[structuredClone(before.stores.find(s=>s.id===activeId))];
@@ -1135,13 +1194,19 @@ test('店舗単位バックアップ復元は現在店舗だけを置き換え�
  await page.locator('#settings').click();
  await page.locator('#backup').click();
  const chooser=page.locator('#editor input[type=file]');
- await chooser.setInputFiles({name:'シフト_店舗単位復元店_test.shiftbackup',mimeType:'application/json',buffer:Buffer.from(backupText)});
+ const filename='シフト_店舗単位復元店_test.shiftbackup';
+ await chooser.setInputFiles({name:filename,mimeType:'application/json',buffer:Buffer.from(backupText)});
  await page.locator('#editor').getByRole('button',{name:'バックアップ内容を確認'}).click();
  await expect(page.locator('#editor')).toContainText('店舗単位バックアップ：店舗単位復元店');
  await expect(page.locator('#editor').getByRole('button',{name:'この店舗に復元'})).toBeEnabled();
  await expect(page.locator('#editor').getByRole('button',{name:'確認したバックアップで全店舗を復元'})).toBeDisabled();
- page.once('dialog',dialog=>dialog.accept());
+ let confirmation='';
+ page.once('dialog',dialog=>{
+  confirmation=dialog.message();
+  return dialog.accept();
+ });
  await page.locator('#editor').getByRole('button',{name:'この店舗に復元'}).click();
+ expect(confirmation).toContain(`復元ファイル：${filename}`);
 
  const after=await savedRoot(page);
  expect(after.stores.length).toBe(before.stores.length);

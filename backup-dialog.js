@@ -140,17 +140,20 @@ export function openBackupDialog({
  const restorePassword=el('input',{type:'password',autocomplete:'current-password'});
  const summary=el('p',{class:'backup-summary'});
  const error=el('p',{class:'error',role:'alert'});
+ let selection=null;
  let candidateInfo=null;
- let selectedText='';
- let encrypted=false;
+ const isCurrentSelection=selected=>selected!==null&&selection===selected&&file.files[0]===selected.file;
+ const isCurrentCandidate=verified=>verified!==null&&candidateInfo===verified&&isCurrentSelection(verified.selection);
 
  const storeRestore=button('この店舗に復元',()=>{
-  if(!candidateInfo||candidateInfo.scope!=='store')return;
+  const verified=candidateInfo;
+  if(!isCurrentCandidate(verified)||verified.info.scope!=='store')return;
   const current=getRoot();
   const target=current.stores.find(store=>store.id===current.activeStoreId);
-  const source=candidateInfo.data.stores[0];
-  if(!confirm(`${target.store}の現在のデータを、バックアップ「${source.store}」の内容で置き換えます。他の店舗は変更されません。復元しますか？`))return;
-  const merged=mergeStoreBackup(current,candidateInfo.data);
+  const source=verified.info.data.stores[0];
+  if(!confirm(`復元ファイル：${verified.selection.file.name}\n${target.store}の現在のデータを、バックアップ「${source.store}」の内容で置き換えます。他の店舗は変更されません。復元しますか？`))return;
+  if(!isCurrentCandidate(verified))return;
+  const merged=mergeStoreBackup(current,verified.info.data);
   if(!replaceRoot(merged,{edit:false,sync:true,allowStorageError:true,success:'選択中の店舗を復元しました'})){
    error.textContent=isExternalChangeDetected()
     ?'別の画面でデータが変更されています。安全のため復元を停止しました。アプリを開き直してから、もう一度復元してください。'
@@ -162,9 +165,11 @@ export function openBackupDialog({
  storeRestore.disabled=true;
 
  const allRestore=button('確認したバックアップで全店舗を復元',()=>{
-  if(!candidateInfo||candidateInfo.scope!=='all')return;
-  const candidate=candidateInfo.data;
-  if(!confirm(`現在の全店舗データを、選択したバックアップの${candidate.stores.length}店舗に置き換えます。現在の内容は先にバックアップしてください。復元しますか？`))return;
+  const verified=candidateInfo;
+  if(!isCurrentCandidate(verified)||verified.info.scope!=='all')return;
+  const candidate=verified.info.data;
+  if(!confirm(`復元ファイル：${verified.selection.file.name}\n現在の全店舗データを、選択したバックアップの${candidate.stores.length}店舗に置き換えます。現在の内容は先にバックアップしてください。復元しますか？`))return;
+  if(!isCurrentCandidate(verified))return;
   if(!replaceRoot(candidate,{edit:false,sync:true,allowStorageError:true,success:'全店舗を復元しました'})){
    error.textContent=isExternalChangeDetected()
     ?'別の画面でデータが変更されています。安全のため復元を停止しました。アプリを開き直してから、もう一度復元してください。'
@@ -179,70 +184,75 @@ export function openBackupDialog({
  restoreActions.append(storeRestore,allRestore);
 
  const unlock=button('バックアップ内容を確認',async()=>{
+  const selected=selection;
+  if(unlock.disabled||!isCurrentSelection(selected)||!selected.loaded)return;
+  const {text,encrypted}=selected.loaded;
   candidateInfo=null;
   storeRestore.disabled=true;
   allRestore.disabled=true;
   error.textContent='';
   summary.textContent='';
-  if(!selectedText)return;
 
   unlock.disabled=true;
   try{
    const plain=encrypted
-    ?await decryptBackupText(selectedText,restorePassword.value)
-    :selectedText;
-   candidateInfo=parseBackupInfo(plain);
-   if(candidateInfo.scope==='store'){
-    const source=candidateInfo.data.stores[0];
+    ?await decryptBackupText(text,restorePassword.value)
+    :text;
+   if(!isCurrentSelection(selected))return;
+   const info=parseBackupInfo(plain);
+   candidateInfo={selection:selected,info};
+   if(info.scope==='store'){
+    const source=info.data.stores[0];
     summary.textContent=`店舗単位バックアップ：${source.store}（${encrypted?'暗号化バックアップ':'旧形式・暗号化なし'}）／現在選択中の店舗だけに復元します。`;
     storeRestore.disabled=false;
    }else{
-    const candidate=candidateInfo.data;
+    const candidate=info.data;
     summary.textContent=`全店舗バックアップ：${candidate.stores.map(store=>store.store).join('、')}（合計${candidate.stores.length}店舗）${encrypted?'／暗号化バックアップ':'／旧形式・暗号化なし'}`;
     allRestore.disabled=false;
    }
   }catch(caught){
-   error.textContent=caught.message;
+   if(isCurrentSelection(selected))error.textContent=caught.message;
   }finally{
-   unlock.disabled=false;
+   if(isCurrentSelection(selected))unlock.disabled=false;
   }
  },'primary');
  unlock.disabled=true;
 
  file.onchange=async()=>{
+  const selected=file.files[0];
+  // A new selection has its own identity, even if the filename is unchanged.
+  const entry=selected?{file:selected,loaded:null}:null;
+  selection=entry;
   candidateInfo=null;
-  selectedText='';
-  encrypted=false;
   storeRestore.disabled=true;
   allRestore.disabled=true;
   unlock.disabled=true;
+  restorePassword.disabled=true;
   restorePassword.value='';
   summary.textContent='';
   error.textContent='';
 
-  const selected=file.files[0];
-  if(!selected)return;
+  if(!entry)return;
 
   try{
    if(selected.size>MAX_ENCRYPTED_BACKUP_BYTES)throw Error('15MB以下のバックアップを選んでください。');
-   selectedText=await selected.text();
-   if(file.files[0]!==selected)return;
+   const text=await selected.text();
+   if(!isCurrentSelection(entry))return;
 
-   encrypted=isEncryptedBackupText(selectedText);
+   const encrypted=isEncryptedBackupText(text);
    if(encrypted){
-    const info=encryptedBackupInfo(selectedText);
+    const info=encryptedBackupInfo(text);
     const date=new Date(info.exportedAt);
     summary.textContent=`選択中：${selected.name}／暗号化バックアップ${!isNaN(date)?`（作成：${date.toLocaleString('ja-JP')}）`:''}。パスワードを入力して内容を確認してください。`;
-    unlock.disabled=false;
     restorePassword.disabled=false;
     restorePassword.focus();
    }else{
-    restorePassword.disabled=true;
-    unlock.disabled=false;
     summary.textContent=`選択中：${selected.name}／旧形式・暗号化なし。「バックアップ内容を確認」を押してください。`;
    }
+   entry.loaded={text,encrypted};
+   unlock.disabled=false;
   }catch(caught){
-   error.textContent=caught.message;
+   if(isCurrentSelection(entry))error.textContent=caught.message;
   }
  };
 

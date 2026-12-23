@@ -2068,3 +2068,103 @@ test('ログアウトの端末セッション削除失敗時は画面を閉じ�
  await expect(page.locator('#dialog-body .error')).toContainText('ログイン情報を端末から削除できません');
  expect(await page.evaluate(()=>localStorage.getItem('shift-supabase-session-v1')!==null)).toBe(true);
 });
+
+test('同期ログインから再設定メールを要求でき、失敗・成功を区別する',async({page})=>{
+ let count=0;
+ await page.route('https://wpyhkewwzsdcstypcbmq.supabase.co/**',async route=>{
+  const req=route.request();
+  expect(new URL(req.url()).pathname).toBe('/auth/v1/recover');
+  expect(req.postDataJSON()).toEqual({email:'manager@test.invalid'});
+  count++;
+  await route.fulfill({status:count===1?429:200,contentType:'application/json',body:'{}'});
+ });
+ await page.goto('/');
+ await page.locator('#settings').click();
+ await page.locator('#cloud-sync').click();
+ await page.getByText('パスワードを忘れた場合',{exact:true}).click();
+ await page.getByLabel('登録済みメールアドレス').fill('manager@test.invalid');
+ await page.getByRole('button',{name:'再設定メールを送る'}).click();
+ await expect(page.getByRole('alert')).toContainText('上限');
+ await page.getByRole('button',{name:'再設定メールを送る'}).click();
+ await expect(page.getByRole('status').filter({hasText:'再設定メールが届きます'})).toBeVisible();
+ expect(count).toBe(2);
+});
+
+test('再設定リンクでは既存端末データ・セッションを変更せず、確認入力後だけ新しいパスワードを送る',async({page})=>{
+ const calls=[];
+ await page.addInitScript(()=>{
+  localStorage.setItem('shift-ipad-stores-v2','fictional-data-not-to-be-read');
+  localStorage.setItem('shift-supabase-session-v1','fictional-session-not-to-be-read');
+ });
+ await page.route('https://wpyhkewwzsdcstypcbmq.supabase.co/**',async route=>{
+  const req=route.request(),path=new URL(req.url()).pathname;
+  calls.push([path,req.method()]);
+  expect(req.headers().authorization).toBe('Bearer recovery-token');
+  if(req.method()==='PUT')expect(req.postDataJSON()).toEqual({password:'fictional-password-123'});
+  await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(path.includes('/rest/')?[{user_id:'fictional-manager'}]:{id:'fictional-manager',email:'manager@test.invalid'})});
+ });
+ await page.goto('/#type=recovery&access_token=recovery-token&refresh_token=unused-fake');
+ await expect(page.getByText('対象：manager@test.invalid')).toBeVisible();
+ expect(new URL(page.url()).hash).toBe('');
+ await expect(page.locator('#schedule')).toHaveCount(0);
+ const password=page.getByLabel('新しいパスワード（8文字以上）');
+ const confirmation=page.getByLabel('新しいパスワード（確認）');
+ await password.fill('fictional-password-123');await confirmation.fill('wrong-password');
+ await page.getByRole('button',{name:'再設定する'}).click();
+ await expect(page.getByRole('alert')).toHaveText('パスワードが一致していません。');
+ expect(calls).toHaveLength(2);
+ await confirmation.fill('fictional-password-123');
+ await page.getByRole('button',{name:'再設定する'}).click();
+ await expect(page.getByRole('status')).toContainText('パスワードを再設定しました');
+ expect(calls).toEqual([['/auth/v1/user','GET'],['/rest/v1/shift_app_admins','GET'],['/auth/v1/user','PUT']]);
+ expect(await page.evaluate(()=>[localStorage.getItem('shift-ipad-stores-v2'),localStorage.getItem('shift-supabase-session-v1')])).toEqual(['fictional-data-not-to-be-read','fictional-session-not-to-be-read']);
+});
+
+test('無効な再設定リンクは通常アプリを初期化せず、再送を案内する',async({page})=>{
+ await page.route('https://wpyhkewwzsdcstypcbmq.supabase.co/**',route=>route.fulfill({status:401,contentType:'application/json',body:'{}'}));
+ await page.goto('/#type=recovery&access_token=expired-test-token');
+ await expect(page.getByRole('status')).toContainText('期限切れ');
+ await expect(page.getByRole('button',{name:'再設定する'})).toHaveCount(0);
+ await expect(page.locator('#schedule')).toHaveCount(0);
+ expect(new URL(page.url()).hash).toBe('');
+});
+
+test('再設定後は通常ログインに戻り、新しいパスワードで既存クラウドを読み込む',async({page})=>{
+ const {projectScheduleRoot}=await import('../schedule-sync.js');
+ await openApp(page);
+ const existing=projectScheduleRoot(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),STORAGE_KEY));
+ let changed=false,cloudWrites=0;
+ const user={id:'fictional-manager',email:'manager@test.invalid'};
+ await page.route('https://wpyhkewwzsdcstypcbmq.supabase.co/**',async route=>{
+  const req=route.request(),path=new URL(req.url()).pathname,method=req.method();
+  const reply=body=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
+  if(path==='/auth/v1/user'){
+   if(method==='PUT'){expect(req.postDataJSON()).toEqual({password:'fictional-new-password'});changed=true;}
+   return reply(user);
+  }
+  if(path==='/rest/v1/shift_app_admins')return reply([{user_id:user.id}]);
+  if(path==='/auth/v1/token'){
+   expect(changed).toBe(true);
+   expect(req.postDataJSON()).toEqual({email:user.email,password:'fictional-new-password'});
+   return reply({user,access_token:'fictional-login-token',refresh_token:'fictional-refresh-token',expires_at:Math.floor(Date.now()/1000)+3600});
+  }
+  if(path==='/rest/v1/shift_app_state'){
+   if(method!=='GET')cloudWrites++;
+   return reply([{revision:3,payload:existing}]);
+  }
+  return route.fulfill({status:404,contentType:'application/json',body:'{}'});
+ });
+ await page.goto('/#type=recovery&access_token=fictional-recovery');
+ await expect(page.getByText('対象：manager@test.invalid')).toBeVisible();
+ await page.getByLabel('新しいパスワード（8文字以上）').fill('fictional-new-password');
+ await page.getByLabel('新しいパスワード（確認）').fill('fictional-new-password');
+ await page.getByRole('button',{name:'再設定する'}).click();
+ await expect(page.getByRole('status')).toContainText('パスワードを再設定しました');
+ await page.getByRole('button',{name:'シフト表に戻る'}).click();
+ await page.locator('#cloud-sync').click();
+ await page.getByLabel('メールアドレス').fill(user.email);
+ await page.getByLabel('パスワード').fill('fictional-new-password');
+ await page.getByRole('button',{name:'ログイン',exact:true}).click();
+ await expect(page.locator('#cloud-sync-status')).toContainText('rev.3');
+ expect(cloudWrites).toBe(0);
+});

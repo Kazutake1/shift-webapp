@@ -2068,3 +2068,67 @@ test('ログアウトの端末セッション削除失敗時は画面を閉じ�
  await expect(page.locator('#dialog-body .error')).toContainText('ログイン情報を端末から削除できません');
  expect(await page.evaluate(()=>localStorage.getItem('shift-supabase-session-v1')!==null)).toBe(true);
 });
+
+test('ログイン済み管理者が別端末同期を維持してパスワードを変更できる',async({page})=>{
+ const {projectScheduleRoot}=await import('../schedule-sync.js');
+ await openApp(page);
+ const existing=projectScheduleRoot(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),STORAGE_KEY));
+ const user={id:'fake-manager',email:'manager@test.invalid'};
+ let updated=0,cloudWrites=0,rejectChange=true;
+ await page.route('https://wpyhkewwzsdcstypcbmq.supabase.co/**',async route=>{
+  const req=route.request(),path=new URL(req.url()).pathname,method=req.method();
+  const reply=(body,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+  if(path==='/auth/v1/token'){
+   expect(req.postDataJSON().email).toBe(user.email);
+   return reply({user,access_token:'fake-access',refresh_token:'fake-refresh',expires_at:Math.floor(Date.now()/1000)+3600});
+  }
+  if(path==='/rest/v1/shift_app_admins')return reply([{user_id:user.id}]);
+  if(path==='/rest/v1/shift_app_state'){
+   if(method!=='GET')cloudWrites++;
+   return reply([{revision:3,payload:existing}]);
+  }
+  if(path==='/auth/v1/user'&&method==='PUT'){
+   expect(req.headers().authorization).toBe('Bearer fake-access');
+   expect(req.postDataJSON()).toEqual({password:'fictional-new-password'});
+   updated++;
+   if(rejectChange)return reply({code:'reauthentication_needed'},422);
+   return reply(user);
+  }
+  return reply({},404);
+ });
+ await page.locator('#settings').click();
+ await page.locator('#cloud-sync').click();
+ await expect(page.getByRole('button',{name:'パスワード変更'})).toHaveCount(0);
+ await page.getByLabel('メールアドレス').fill(user.email);
+ await page.getByLabel('パスワード').fill('fictional-old-password');
+ await page.getByRole('button',{name:'ログイン',exact:true}).click();
+ await expect(page.locator('#cloud-sync-status')).toContainText('rev.3');
+ const before=await page.evaluate(key=>[localStorage.getItem(key),localStorage.getItem('shift-supabase-session-v1'),localStorage.getItem('shift-supabase-sync-v1')],STORAGE_KEY);
+ await page.locator('#cloud-sync').click();
+ await page.getByRole('button',{name:'パスワード変更'}).click();
+ const password=page.getByLabel('新しいパスワード（8文字以上）'),confirmation=page.getByLabel('新しいパスワード（確認）');
+ await password.fill('fictional-new-password');await confirmation.fill('wrong-password');
+ await page.getByRole('button',{name:'変更する'}).click();
+ await expect(page.getByRole('alert')).toContainText('一致していません');
+ expect(updated).toBe(0);
+ await confirmation.fill('fictional-new-password');
+ page.once('dialog',dialog=>dialog.dismiss());
+ await page.getByRole('button',{name:'変更する'}).click();
+ expect(updated).toBe(0);
+ page.once('dialog',dialog=>dialog.accept());
+ await page.getByRole('button',{name:'変更する'}).click();
+ await expect(page.getByRole('alert')).toContainText('追加の本人確認');
+ await expect(password).toHaveValue('');
+ await expect(confirmation).toHaveValue('');
+ rejectChange=false;
+ await password.fill('fictional-new-password');await confirmation.fill('fictional-new-password');
+ page.once('dialog',dialog=>dialog.accept());
+ await page.getByRole('button',{name:'変更する'}).click();
+ await expect(page.locator('#dialog-body [role=status]')).toContainText('パスワードを変更しました');
+ expect(updated).toBe(2);
+ expect(cloudWrites).toBe(0);
+ const after=await page.evaluate(key=>[localStorage.getItem(key),localStorage.getItem('shift-supabase-session-v1'),localStorage.getItem('shift-supabase-sync-v1')],STORAGE_KEY);
+ expect(after).toEqual(before);
+ await page.getByRole('button',{name:'戻る',exact:true}).click();
+ await expect(page.locator('#dialog-body')).toContainText('ログイン中：manager@test.invalid');
+});

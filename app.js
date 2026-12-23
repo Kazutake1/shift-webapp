@@ -411,6 +411,38 @@ async function runCloudAction(buttonEl,action,errorEl){
  buttonEl.disabled=true;errorEl.textContent='';
  try{return await action();}catch(error){errorEl.textContent=error.message;return false;}finally{buttonEl.disabled=false;}
 }
+function openCloudPasswordChange(){
+ const current=cloudSync.getStatus();
+ if(!current.signedIn){openCloudSync();return;}
+ const body=openDialog('パスワード変更');
+ const password=el('input',{type:'password',autocomplete:'new-password',minlength:'8',required:''});
+ const confirmation=el('input',{type:'password',autocomplete:'new-password',minlength:'8',required:''});
+ hint(body,`対象：${current.email||'管理者'}`);
+ body.append(field('新しいパスワード（8文字以上）',password),field('新しいパスワード（確認）',confirmation));
+ const error=el('p',{class:'error',role:'alert'}),result=el('p',{role:'status'}),actions=el('div',{class:'actions'});
+ const back=button('戻る',openCloudSync);
+ const change=button('変更する',async()=>{
+  if(!password.reportValidity()||!confirmation.reportValidity())return;
+  if(password.value!==confirmation.value){error.textContent='パスワードが一致していません。';return;}
+  if(!confirm('同期用のパスワードを変更しますか？ 別端末では新しいパスワードでの再ログインが必要になる場合があります。'))return;
+  const next=password.value;
+  back.disabled=true;$('#close').disabled=true;password.disabled=true;confirmation.disabled=true;
+  const dialog=$('#editor'),preventCancel=event=>event.preventDefault();
+  dialog.addEventListener('cancel',preventCancel);
+  password.value='';confirmation.value='';
+  let ok=false;
+  try{ok=await runCloudAction(change,()=>cloudSync.changePassword(next),error);}
+  finally{
+   dialog.removeEventListener('cancel',preventCancel);
+   $('#close').disabled=false;back.disabled=false;password.disabled=false;confirmation.disabled=false;
+  }
+  if(ok){
+   password.closest('label').remove();confirmation.closest('label').remove();change.remove();
+   result.textContent='パスワードを変更しました。別の端末で新しいパスワードを使ってログインしてください。';
+  }
+ },'primary');
+ actions.append(back,change);body.append(error,result,actions);
+}
 function openCloudSync(){
  const body=openDialog('複数端末共有'),current=cloudSync.getStatus();
  if(current.signedIn){
@@ -434,6 +466,7 @@ function openCloudSync(){
     if(ok)close();
    });
   hint(body,'ログアウトしても、この端末のシフト表・従業員情報・備考は削除されません。');
+  body.append(button('パスワード変更',openCloudPasswordChange));
   actions.append(logoutButton,reloadButton);body.append(error,actions);return;
  }
  hint(body,'同期されるのはシフト表の内容です。従業員台帳・誕生日／クオカード情報・備考はこの端末だけに保存され、同期されません。共有する表示はシフト表名です（未設定またはフルネームと同じ場合は「従業員」と表示します）。');

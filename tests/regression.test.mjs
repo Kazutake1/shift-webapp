@@ -1586,3 +1586,56 @@ test('別タブのlocalStorage全消去は保存を停止し、他の保存領�
  assert.equal(JSON.stringify(manager.getRoot()),original);
  assert.equal(storage.getItem('shift-ipad-stores-v2'),null);
 });
+
+function passwordChangeFixture({owner='manager-test',signedIn=true,unsynced=false,admin=true,resultStatus=200,resultCode='',networkError=false}={}){
+ const values=new Map(),calls=[];
+ const current={access_token:'fictional-access',refresh_token:'fictional-refresh',expires_at:Math.floor(Date.now()/1000)+3600,user:{id:'manager-test',email:'manager@test.invalid'}};
+ if(signedIn)values.set('shift-supabase-session-v1',JSON.stringify(current));
+ values.set('shift-supabase-owner-v1',owner);
+ values.set('shift-supabase-sync-v1',JSON.stringify({userId:'manager-test',revision:3,unsynced}));
+ values.set('shift-ipad-stores-v2','fictional-stored-shifts');
+ const storage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)};
+ const fetchImpl=async(url,options)=>{
+  const path=new URL(url).pathname;calls.push({path,options});
+  if(path==='/rest/v1/shift_app_admins')return {ok:true,status:200,text:async()=>JSON.stringify(admin?[{user_id:'manager-test'}]:[])};
+  assert.equal(path,'/auth/v1/user');
+  if(networkError)throw Error('network');
+  return {ok:resultStatus===200,status:resultStatus,text:async()=>JSON.stringify(resultStatus===200?current.user:{code:resultCode,message:'PRIVATE_TEST_VALUE'})};
+ };
+ return {storage,values,calls,fetchImpl,current};
+}
+
+test('ログイン済み管理者のパスワード変更は本人の認証のみを更新し、保存データを不変にする',async()=>{
+ const {createCloudSync}=await import('../cloud-sync.js');
+ const f=passwordChangeFixture(),before=[...f.values];
+ const cloud=createCloudSync({...f,getRoot:()=>{throw Error('シフトを読んではいけない');},replaceRoot:()=>{throw Error('シフトを変更してはいけない');}});
+ assert.equal(await cloud.changePassword('fictional-new-password'),true);
+ assert.deepEqual([...f.values],before);
+ assert.equal(cloud.getStatus().signedIn,true);
+ assert.equal(cloud.getStatus().revision,3);
+ assert.deepEqual(f.calls.map(c=>c.path),['/rest/v1/shift_app_admins','/auth/v1/user']);
+ assert.equal(f.calls[1].options.method,'PUT');
+ assert.equal(f.calls[1].options.headers.Authorization,'Bearer fictional-access');
+ assert.deepEqual(JSON.parse(f.calls[1].options.body),{password:'fictional-new-password'});
+});
+test('未ログイン・非管理者・別所有者・未同期・短いパスワードでは変更要求を送信しない',async()=>{
+ const {createCloudSync}=await import('../cloud-sync.js');
+ for(const [opts,pattern] of [[{signedIn:false},/ログイン済み/],[{admin:false},/管理者/],[{owner:'different'},/ログイン済み/],[{unsynced:true},/同期が完了/]]){
+  const f=passwordChangeFixture(opts);
+  const client=createCloudSync(f);
+  await assert.rejects(()=>client.changePassword('fictional-password'),pattern);
+  assert.equal(f.calls.some(c=>c.path==='/auth/v1/user'),false);
+ }
+ const f=passwordChangeFixture(),client=createCloudSync(f);
+ await assert.rejects(()=>client.changePassword('short'),/8文字/);
+ assert.equal(f.calls.length,0);
+});
+test('サーバーの追加認証や拒否を弱めず、失敗・通信断でも現行セッションとシフトを維持する',async()=>{
+ const {createCloudSync}=await import('../cloud-sync.js');
+ for(const [opts,pattern] of [[{resultStatus:422,resultCode:'reauthentication_needed'},/追加の本人確認/],[{resultStatus:422,resultCode:'current_password_required'},/追加の本人確認/],[{resultStatus:422,resultCode:'same_password'},/異なる/],[{resultStatus:422,resultCode:'weak_password'},/より安全/],[{resultStatus:401},/ログインを確認/],[{resultStatus:429},/時間/],[{networkError:true},/変更結果を確認できません/]]){
+  const f=passwordChangeFixture(opts),before=[...f.values],client=createCloudSync(f);
+  await assert.rejects(()=>client.changePassword('fictional-password'),error=>pattern.test(error.message)&&!error.message.includes('PRIVATE_TEST_VALUE'));
+  assert.deepEqual([...f.values],before);
+  assert.equal(client.getStatus().signedIn,true);
+ }
+});

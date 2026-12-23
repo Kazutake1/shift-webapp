@@ -300,6 +300,47 @@ export function createCloudSync({
   await bootstrap();
   return true;
  }
+ // Only the authenticated, device-bound administrator can change their own
+ // password. Supabase enforces its current password/reauthentication policy.
+ // Do not create an account, sign out, bootstrap, or write shift data here.
+ let passwordChangePending=false;
+ async function changePassword(password){
+  if(typeof password!=='string'||password.length<8)throw Error('新しいパスワードは8文字以上にしてください。');
+  if(passwordChangePending)throw Error('パスワード変更中です。');
+  if(!session?.access_token||!session.user?.id)throw Error('ログイン済みの端末で操作してください。');
+  if(unsynced||pendingSaves>0||conflicted)throw Error('同期が完了してからパスワードを変更してください。');
+  if(checkPromise)throw Error('同期確認中です。少し待ってから再度お試しください。');
+  passwordChangePending=true;
+  try{
+   let current;
+   try{current=await ensureSession();}catch{throw Error('ログインを確認できません。現在の端末はログアウトしないでください。');}
+   const userId=current?.user?.id;
+   if(!current?.access_token||!userId)throw Error('ログインの有効期限が切れています。');
+   verifyOwnerBinding(userId);
+   let admin;
+   try{admin=await verifyAdminMembership(current);}catch{throw Error('管理者の確認ができません。通信状態を確認してください。');}
+   if(!admin)throw Error('管理者アカウントとして登録されていません。');
+   if(session!==current||unsynced||pendingSaves>0||conflicted)throw Error('ログイン状態または同期状態が変わりました。もう一度確認してください。');
+   const response=await fetchImpl(`${SUPABASE_URL}/auth/v1/user`,{
+    method:'PUT',headers:{...authHeaders(current.access_token),'Content-Type':'application/json'},
+    body:JSON.stringify({password}),cache:'no-store'
+   }).catch(()=>null);
+   if(!response)throw Error('通信が途切れ、変更結果を確認できません。新しいパスワードで別端末からログインを試してください。この端末はログアウトしないでください。');
+   let data=null;
+   try{data=JSON.parse(await response.text());}catch{}
+   if(!response.ok){
+    const code=data?.error_code||data?.code;
+    if(code==='reauthentication_needed'||code==='reauthentication_not_valid'||code==='current_password_required'||code==='current_password_mismatch')throw Error('追加の本人確認が必要な設定です。現在の端末はログアウトしないでください。');
+    if(code==='same_password')throw Error('現在とは異なるパスワードを入力してください。');
+    if(code==='weak_password')throw Error('より安全なパスワードを入力してください。');
+    if(response.status===401||response.status===403)throw Error('ログインを確認できません。現在の端末はログアウトしないでください。');
+    if(response.status===429)throw Error('時間をおいてから再度お試しください。');
+    throw Error('パスワードを変更できませんでした。端末の保存データは変更していません。');
+   }
+   if(data?.id!==userId)throw Error('変更結果を確認できません。新しいパスワードで別端末からログインを試してください。この端末はログアウトしないでください。');
+   return true;
+  }finally{passwordChangePending=false;}
+ }
  async function signOut(){
   try{if(session?.access_token)await fetchImpl(`${SUPABASE_URL}/auth/v1/logout`,{method:'POST',headers:authHeaders(session.access_token)});}catch{}
   const cleared=writeStoredSession(storage,null);
@@ -318,7 +359,7 @@ export function createCloudSync({
  }
 
  async function checkForRemoteUpdate({force=false}={}){
-  if(!session?.access_token||conflicted)return {checked:false,updated:false};
+  if(passwordChangePending||!session?.access_token||conflicted)return {checked:false,updated:false};
   if(pendingSaves>0){
    deferredRemoteCheck=true;
    return {checked:false,updated:false,deferred:true};
@@ -385,7 +426,7 @@ export function createCloudSync({
  }
 
  return {
-  initialize,signIn,signOut,reloadFromCloud,queueSave,checkForRemoteUpdate,
+  initialize,signIn,signOut,changePassword,reloadFromCloud,queueSave,checkForRemoteUpdate,
   getStatus:()=>({
    signedIn:Boolean(session?.access_token),email:session?.user?.email||'',
    enabled,revision,conflicted,pendingSaves,unsynced,ownerBound:Boolean(ownerUserId),syncMetaWriteFailed,sessionStorageWriteFailed

@@ -7,6 +7,7 @@ import {createEmployeeUi,withinFirstMonth} from './employee-dialog.js';
 import {createStateManager} from './state-manager.js';
 import {createPrintPdf} from './print-pdf.js';
 import {createCloudSync} from './cloud-sync.js';
+import {requestPasswordReset} from './password-recovery.js';
 import {localToday,hasDueUnconfirmedWeeks,prepareWeekFinalizations,changedSinceConfirmation} from './week-finalization.js';
 const $=s=>document.querySelector(s);
 const CLOUD_CONFLICT_MESSAGE='別の端末でシフトが更新されています。\n\nこの端末からの保存・削除は停止しました。\n設定 → 複数端末共有 →「クラウドから最新を読み込む」を実行してください。';
@@ -444,7 +445,20 @@ function openCloudSync(){
  const login=button('ログイン',async()=>{
   const ok=await runCloudAction(login,()=>cloudSync.signIn(email.value.trim(),password.value),error);if(ok)close();
  },'primary');
- actions.append(login);body.append(error,actions);
+ const reset=button('パスワードを忘れた場合',()=>{
+  const resetBody=openDialog('パスワード再設定');
+  const address=el('input',{type:'email',autocomplete:'username',required:'',placeholder:'メールアドレス'});
+  address.value=email.value.trim();password.value='';
+  const result=el('p',{role:'status'}),failure=el('p',{class:'error',role:'alert'}),resetActions=el('div',{class:'actions'});
+  const send=button('再設定メールを送る',async()=>{
+   if(!address.reportValidity())return;
+   const ok=await runCloudAction(send,()=>requestPasswordReset(address.value.trim()),failure);
+   if(ok){result.textContent='登録済みの場合は再設定メールが届きます。';send.disabled=true;}
+  },'primary');
+  resetActions.append(button('戻る',openCloudSync),send);
+  resetBody.append(field('登録済みメールアドレス',address),failure,result,resetActions);
+ });
+ actions.append(reset,login);body.append(error,actions);
 }
 $('#cloud-sync').onclick=openCloudSync;
 $('#store').onchange=e=>selectStore(e.target.value);

@@ -1355,6 +1355,8 @@ test('前週コピーは今週へ戻るの右側に表示する',async({page})=>
 
 test('旧クラウド全量データを読み込むと個人情報を除いたシフト表だけへ置き換える',async({page})=>{
  let legacyPayload=null,cleanedPayload=null,revision=7;
+ // Freeze away from the fixture's January 2 birthday; this test verifies cloud privacy, not birthday notices.
+ await page.clock.setFixedTime(new Date('2026-10-06T03:00:00Z'));
  await openApp(page);
  legacyPayload=await page.evaluate(key=>{
   const root=JSON.parse(localStorage.getItem(key)),store=root.stores.find(item=>item.id===root.activeStoreId);

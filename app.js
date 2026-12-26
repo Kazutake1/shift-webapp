@@ -402,7 +402,7 @@ function updateCloudSyncStatus(text){
  const host=$('#cloud-sync-status');if(host)host.textContent=message;
  const alertHost=$('#cloud-sync-alert');
  if(alertHost){
-  const important=/クラウド未同期|接続できません|更新確認に失敗|別の端末で更新されています|同期状態を保存できません|ログイン情報を.*できません/.test(message);
+  const important=/クラウド未同期|接続できません|更新確認に失敗|別の端末で更新されています|同期状態を保存できません|ログイン情報を.*できません|再ログイン/.test(message);
   alertHost.textContent=important?message:'';
   alertHost.hidden=!important;
  }
@@ -413,7 +413,7 @@ async function runCloudAction(buttonEl,action,errorEl){
 }
 function openCloudPasswordChange(){
  const current=cloudSync.getStatus();
- if(!current.signedIn){openCloudSync();return;}
+ if(!current.signedIn||current.reauthRequired){openCloudSync();return;}
  const body=openDialog('パスワード変更');
  const password=el('input',{type:'password',autocomplete:'new-password',minlength:'8',required:''});
  const confirmation=el('input',{type:'password',autocomplete:'new-password',minlength:'8',required:''});
@@ -445,7 +445,7 @@ function openCloudPasswordChange(){
 }
 function openCloudSync(){
  const body=openDialog('複数端末共有'),current=cloudSync.getStatus();
- if(current.signedIn){
+ if(current.signedIn&&!current.reauthRequired){
   hint(body,`ログイン中：${current.email||'管理者'}`);
   hint(body,current.conflicted
    ?'別端末の更新を検出しています。クラウドから最新データを読み込んでください。'
@@ -472,9 +472,13 @@ function openCloudSync(){
  hint(body,'同期されるのはシフト表の内容です。従業員台帳・誕生日／クオカード情報・備考はこの端末だけに保存され、同期されません。共有する表示はシフト表名です（未設定またはフルネームと同じ場合は「従業員」と表示します）。');
  const email=el('input',{type:'email',autocomplete:'username',required:'',placeholder:'メールアドレス'});
  const password=el('input',{type:'password',autocomplete:'current-password',required:'',minlength:'8',placeholder:'8文字以上'});
+ if(current.reauthRequired){
+  email.value=current.email;
+  hint(body,'ログイン情報の有効期限が切れています。同じアカウントで再ログインしてください。未同期のシフトは端末に残ります。');
+ }
  body.append(field('メールアドレス',email),field('パスワード',password));
  const error=el('p',{class:'error',role:'alert'}),actions=el('div',{class:'actions'});
- const login=button('ログイン',async()=>{
+ const login=button(current.reauthRequired?'再ログイン':'ログイン',async()=>{
   const ok=await runCloudAction(login,()=>cloudSync.signIn(email.value.trim(),password.value),error);if(ok)close();
  },'primary');
  actions.append(login);body.append(error,actions);

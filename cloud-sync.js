@@ -6,6 +6,8 @@ const SYNC_META_KEY='shift-supabase-sync-v1';
 const OWNER_KEY='shift-supabase-owner-v1';
 const UNSYNCED_STATUS='複数端末共有：クラウド未同期（端末には保存済み）。通信復旧後に自動再同期します。';
 const SESSION_STORE_ERROR='ログイン情報を端末に保存できません。空き容量を確認してください。';
+const REAUTH_STATUS='ログイン情報の有効期限が切れています。設定の複数端末共有から再ログインしてください。';
+const REAUTH_SYNC_STATUS='複数端末共有：'+REAUTH_STATUS+' 端末の保存データは保持されます。';
 const SESSION_CLEAR_ERROR='ログイン情報を端末から削除できません。再読み込みせず、空き容量を確認してください。';
 
 const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
@@ -48,7 +50,11 @@ async function responseJson(response){
  const text=await response.text();
  let data=null;
  try{data=text?JSON.parse(text):null;}catch{}
- if(!response.ok)throw Error(data?.msg||data?.message||data?.error_description||data?.error||`通信エラー（${response.status}）`);
+ if(!response.ok){
+  const error=Error(data?.msg||data?.message||data?.error_description||data?.error||`通信エラー（${response.status}）`);
+  error.code=data?.error_code||data?.code;error.status=response.status;
+  throw error;
+ }
  return data;
 }
 
@@ -60,7 +66,7 @@ export function createCloudSync({
  let storedMeta=readStoredSyncMeta(storage);
  let ownerUserId=readStoredOwner(storage);
  let ownerMismatchDetected=false;
- let sessionStorageWriteFailed=false;
+ let sessionStorageWriteFailed=false,reauthRequired=false,refreshPromise=null;
  if(!ownerUserId&&storedMeta?.userId)ownerUserId=storedMeta.userId;
  if(ownerUserId&&session?.user?.id&&ownerUserId!==session.user.id){
   ownerMismatchDetected=true;
@@ -108,7 +114,7 @@ export function createCloudSync({
  }
  async function rejectForeignSession(data){
   try{
-   if(data?.access_token)await fetchImpl(`${SUPABASE_URL}/auth/v1/logout`,{method:'POST',headers:authHeaders(data.access_token)});
+   if(data?.access_token)await fetchImpl(`${SUPABASE_URL}/auth/v1/logout?scope=local`,{method:'POST',headers:authHeaders(data.access_token)});
   }catch{}
  }
 
@@ -126,22 +132,45 @@ export function createCloudSync({
   status('複数端末共有：別の端末で更新されています。クラウドから最新データを読み込んでください。');
  }
 
+ function requireReauth(){
+  reauthRequired=true;enabled=false;
+  return Error(REAUTH_STATUS);
+ }
  async function refreshSession(){
-  if(!session?.refresh_token)throw Error('ログイン情報の有効期限が切れています。再ログインしてください。');
-  const data=await responseJson(await fetchImpl(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`,{
-   method:'POST',headers:{...authHeaders(),'Content-Type':'application/json'},
-   body:JSON.stringify({refresh_token:session.refresh_token})
-  }));
-  const nextSession={...data,expires_at:data.expires_at||Math.floor(Date.now()/1000)+(data.expires_in||3600)};
-  if(!writeStoredSession(storage,nextSession)){
-   sessionStorageWriteFailed=true;
-   throw Error(SESSION_STORE_ERROR);
-  }
-  sessionStorageWriteFailed=false;
-  session=nextSession;
-  return session;
+  if(reauthRequired)throw Error(REAUTH_STATUS);
+  if(!session?.refresh_token)throw requireReauth();
+  if(refreshPromise)return refreshPromise;
+  const previous=session;
+  refreshPromise=(async()=>{
+   let data;
+   try{
+    data=await responseJson(await fetchImpl(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`,{
+     method:'POST',headers:{...authHeaders(),'Content-Type':'application/json'},
+     body:JSON.stringify({refresh_token:previous.refresh_token})
+    }));
+   }catch(error){
+    // Only an explicit invalid-session response warrants reauthentication.
+    // A transient network/server/rate-limit failure must not replace the session.
+    const invalid=[400,401,403].includes(error.status)&&(
+     ['refresh_token_not_found','refresh_token_already_used','session_not_found','session_expired'].includes(error.code)||
+     /^Invalid Refresh Token(?::|$)/i.test(error.message));
+    if(invalid&&session===previous)throw requireReauth();
+    throw error;
+   }
+   if(session!==previous)throw Error('ログイン状態が変わりました。');
+   const nextSession={...data,expires_at:data.expires_at||Math.floor(Date.now()/1000)+(data.expires_in||3600)};
+   if(!writeStoredSession(storage,nextSession)){
+    sessionStorageWriteFailed=true;
+    throw Error(SESSION_STORE_ERROR);
+   }
+   sessionStorageWriteFailed=false;
+   session=nextSession;
+   return session;
+  })();
+  try{return await refreshPromise;}finally{refreshPromise=null;}
  }
  async function ensureSession(){
+  if(reauthRequired)throw Error(REAUTH_STATUS);
   if(!session?.access_token)return null;
   if((session.expires_at||0)*1000>Date.now()+60000)return session;
   return refreshSession();
@@ -219,6 +248,7 @@ export function createCloudSync({
   if(!session?.access_token||conflicted)return;
   const snapshot=structuredClone(root);
   setUnsynced();
+  if(reauthRequired){status(REAUTH_SYNC_STATUS);return;}
   if(revision===null){
    status('複数端末共有：クラウド未同期（端末には保存済み）。初期同期の確認後に再同期します。');
    return;
@@ -229,7 +259,7 @@ export function createCloudSync({
    saved=await saveSnapshot(snapshot);
    return saved;
   }).catch(error=>{
-   status(`${UNSYNCED_STATUS}（${error.message}）`);
+   status(reauthRequired?REAUTH_SYNC_STATUS:`${UNSYNCED_STATUS}（${error.message}）`);
    return false;
   }).finally(()=>{
    pendingSaves=Math.max(0,pendingSaves-1);
@@ -260,11 +290,14 @@ export function createCloudSync({
  }
 
  async function signIn(email,password){
+  const reconnecting=reauthRequired;
+  if(reconnecting&&(pendingSaves>0||checkPromise||refreshPromise))throw Error('同期処理が終了してから再ログインしてください。');
   const data=await responseJson(await fetchImpl(`${SUPABASE_URL}/auth/v1/token?grant_type=password`,{
    method:'POST',headers:{...authHeaders(),'Content-Type':'application/json'},body:JSON.stringify({email,password})
   }));
   try{
    if(!await verifyAdminMembership(data))throw Error('このアカウントは管理者として登録されていません。');
+   if(reconnecting&&session?.user?.id&&session.user.id!==data?.user?.id)throw Error('この端末は別の管理者アカウントに紐づいています。元のアカウントで再ログインしてください。');
    verifyOwnerBinding(data?.user?.id);
   }catch(error){await rejectForeignSession(data);throw error;}
   const previousUserId=session?.user?.id;
@@ -282,7 +315,7 @@ export function createCloudSync({
    throw error;
   }
   sessionStorageWriteFailed=false;
-  session=nextSession;
+  session=nextSession;reauthRequired=false;
   if(previousUserId!==session.user?.id){
    const meta=readStoredSyncMeta(storage);
    if(meta?.userId===session.user?.id){
@@ -293,9 +326,12 @@ export function createCloudSync({
    }
    conflicted=false;enabled=revision!==null;
   }
+  if(reconnecting&&(conflicted||(unsynced&&revision===null))){
+   setConflict();return true;
+  }
   if(unsynced&&revision!==null){
    try{await resumePendingSync();return true;}
-   catch(error){enabled=true;status(`${UNSYNCED_STATUS}（${error.message}）`);return true;}
+   catch(error){enabled=!reauthRequired;status(reauthRequired?REAUTH_SYNC_STATUS:`${UNSYNCED_STATUS}（${error.message}）`);return true;}
   }
   await bootstrap();
   return true;
@@ -307,6 +343,7 @@ export function createCloudSync({
  async function changePassword(password){
   if(typeof password!=='string'||password.length<8)throw Error('新しいパスワードは8文字以上にしてください。');
   if(passwordChangePending)throw Error('パスワード変更中です。');
+  if(reauthRequired)throw Error(REAUTH_STATUS);
   if(!session?.access_token||!session.user?.id)throw Error('ログイン済みの端末で操作してください。');
   if(unsynced||pendingSaves>0||conflicted)throw Error('同期が完了してからパスワードを変更してください。');
   if(checkPromise)throw Error('同期確認中です。少し待ってから再度お試しください。');
@@ -342,9 +379,9 @@ export function createCloudSync({
   }finally{passwordChangePending=false;}
  }
  async function signOut(){
-  try{if(session?.access_token)await fetchImpl(`${SUPABASE_URL}/auth/v1/logout`,{method:'POST',headers:authHeaders(session.access_token)});}catch{}
+  try{if(session?.access_token)await fetchImpl(`${SUPABASE_URL}/auth/v1/logout?scope=local`,{method:'POST',headers:authHeaders(session.access_token)});}catch{}
   const cleared=writeStoredSession(storage,null);
-  session=null;enabled=false;revision=null;conflicted=false;unsynced=false;
+  session=null;enabled=false;revision=null;conflicted=false;unsynced=false;reauthRequired=false;
   sessionStorageWriteFailed=!cleared;
   status('複数端末共有：未接続');
   if(!cleared)throw Error(SESSION_CLEAR_ERROR);
@@ -359,7 +396,7 @@ export function createCloudSync({
  }
 
  async function checkForRemoteUpdate({force=false}={}){
-  if(passwordChangePending||!session?.access_token||conflicted)return {checked:false,updated:false};
+  if(passwordChangePending||reauthRequired||!session?.access_token||conflicted)return {checked:false,updated:false};
   if(pendingSaves>0){
    deferredRemoteCheck=true;
    return {checked:false,updated:false,deferred:true};
@@ -388,7 +425,8 @@ export function createCloudSync({
     setConflict();
     return {checked:true,updated:true,autoApplied:false,conflicted:true};
    }catch(error){
-    if(unsynced)status(`${UNSYNCED_STATUS}（${error.message}）`);
+    if(reauthRequired)status(REAUTH_SYNC_STATUS);
+    else if(unsynced)status(`${UNSYNCED_STATUS}（${error.message}）`);
     else status(`複数端末共有：更新確認に失敗しました（${error.message}）`);
     return {checked:false,updated:false,error:error.message};
    }finally{
@@ -417,8 +455,9 @@ export function createCloudSync({
    if(unsynced&&revision!==null){enabled=true;await resumePendingSync();return true;}
    return await bootstrap();
   }catch(error){
-   enabled=revision!==null;
-   if(unsynced)status(`${UNSYNCED_STATUS}（${error.message}）`);
+   enabled=!reauthRequired&&revision!==null;
+   if(reauthRequired)status(REAUTH_SYNC_STATUS);
+   else if(unsynced)status(`${UNSYNCED_STATUS}（${error.message}）`);
    else if(revision!==null)status(`複数端末共有：接続できません（${error.message}）。端末で編集した変更は未同期として保持します。`);
    else status(`複数端末共有：接続できませんでした（${error.message}）`);
    return false;
@@ -429,7 +468,7 @@ export function createCloudSync({
   initialize,signIn,signOut,changePassword,reloadFromCloud,queueSave,checkForRemoteUpdate,
   getStatus:()=>({
    signedIn:Boolean(session?.access_token),email:session?.user?.email||'',
-   enabled,revision,conflicted,pendingSaves,unsynced,ownerBound:Boolean(ownerUserId),syncMetaWriteFailed,sessionStorageWriteFailed
+   enabled,revision,conflicted,pendingSaves,unsynced,reauthRequired,ownerBound:Boolean(ownerUserId),syncMetaWriteFailed,sessionStorageWriteFailed
   })
  };
 }

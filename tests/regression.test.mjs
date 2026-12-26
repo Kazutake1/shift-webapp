@@ -1639,3 +1639,106 @@ test('サーバーの追加認証や拒否を弱めず、失敗・通信断で�
   assert.equal(client.getStatus().signedIn,true);
  }
 });
+
+function reauthFixture({remoteRevision=3,unsynced=true,refreshError={status:400,body:{error_code:'refresh_token_not_found',msg:'Invalid Refresh Token: Refresh Token Not Found'}},loginUser='manager-test'}={}){
+ const root=migrate(initialState()),user={id:'manager-test',email:'manager@test.invalid'};
+ const oldSession={access_token:'expired-access',refresh_token:'expired-refresh',expires_at:1,user};
+ const values=new Map([
+  ['shift-supabase-session-v1',JSON.stringify(oldSession)],
+  ['shift-supabase-owner-v1',user.id],
+  ['shift-supabase-sync-v1',JSON.stringify({userId:user.id,revision:3,unsynced})],
+  ['shift-ipad-stores-v2',JSON.stringify(root)]
+ ]);
+ const calls=[],statuses=[],replacements=[];
+ const storage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)};
+ const response=(body,status=200)=>({ok:status>=200&&status<300,status,text:async()=>JSON.stringify(body)});
+ const fetchImpl=async(url,options={})=>{
+  const u=new URL(url);calls.push({path:u.pathname,query:u.search,method:options.method||'GET',body:options.body});
+  if(u.pathname==='/auth/v1/token'){
+   if(u.searchParams.get('grant_type')==='refresh_token'){
+    if(refreshError==='network')throw Error('network');
+    return response(refreshError.body,refreshError.status);
+   }
+   return response({access_token:'fresh-access',refresh_token:'fresh-refresh',expires_at:4102444800,user:{id:loginUser,email:user.email}});
+  }
+  if(u.pathname==='/auth/v1/logout'){
+   assert.equal(u.searchParams.get('scope'),'local');
+   return response({});
+  }
+  if(u.pathname==='/rest/v1/shift_app_admins')return response([{user_id:loginUser}]);
+  if(u.pathname==='/rest/v1/shift_app_state'){
+   if(options.method==='PATCH')return response([{revision:4}]);
+   if(u.searchParams.get('select')==='revision')return response([{revision:remoteRevision}]);
+  }
+  throw Error('Unexpected cloud request: '+u.pathname);
+ };
+ return {root,oldSession,values,calls,statuses,replacements,storage,fetchImpl,getRoot:()=>root,replaceRoot:value=>{replacements.push(value);return true;},onStatus:message=>statuses.push(message)};
+}
+
+test('無効な更新トークンでは端末データを保持し、同じアカウント再ログインで未同期分を再開する',async()=>{
+ const {createCloudSync}=await import('../cloud-sync.js');
+ const f=reauthFixture(),before=f.values.get('shift-ipad-stores-v2'),cloud=createCloudSync(f);
+ assert.equal(await cloud.initialize(),false);
+ assert.equal(cloud.getStatus().reauthRequired,true);
+ assert.equal(cloud.getStatus().enabled,false);
+ assert.equal(cloud.getStatus().unsynced,true);
+ assert.match(f.statuses.at(-1),/再ログイン/);
+ assert.equal(f.values.get('shift-supabase-session-v1'),JSON.stringify(f.oldSession));
+ assert.equal(f.values.get('shift-ipad-stores-v2'),before);
+ await cloud.checkForRemoteUpdate({force:true});
+ cloud.queueSave(f.root);
+ assert.equal(f.calls.length,1,'無効トークンを繰り返し使用しない');
+ assert.equal(await cloud.signIn('manager@test.invalid','fictional-password'),true);
+ assert.equal(cloud.getStatus().reauthRequired,false);
+ assert.equal(cloud.getStatus().unsynced,false);
+ assert.equal(cloud.getStatus().revision,4);
+ assert.equal(f.replacements.length,0);
+ assert.equal(f.values.get('shift-ipad-stores-v2'),before);
+ assert.ok(!f.calls.some(c=>c.path==='/auth/v1/logout'));
+ assert.equal(f.calls.filter(c=>c.method==='PATCH').length,1);
+});
+
+test('認証切れの間に別端末が更新した場合は再ログインで競合を検出し上書きしない',async()=>{
+ const {createCloudSync}=await import('../cloud-sync.js');
+ const f=reauthFixture({remoteRevision:4}),cloud=createCloudSync(f);
+ const before=f.values.get('shift-ipad-stores-v2');
+ await cloud.initialize();
+ assert.equal(await cloud.signIn('manager@test.invalid','fictional-password'),true);
+ assert.equal(cloud.getStatus().conflicted,true);
+ assert.equal(cloud.getStatus().unsynced,true);
+ assert.equal(f.calls.filter(c=>c.method==='PATCH').length,0);
+ assert.equal(f.replacements.length,0);
+ assert.equal(f.values.get('shift-ipad-stores-v2'),before);
+});
+
+test('一時的な通信障害・429・5xxは認証切れ扱いにせず既存セッションを保持する',async()=>{
+ const {createCloudSync}=await import('../cloud-sync.js');
+ for(const refreshError of ['network',{status:429,body:{msg:'Too many requests'}},{status:503,body:{msg:'Service unavailable'}}]){
+  const f=reauthFixture({refreshError}),cloud=createCloudSync(f),before=[...f.values];
+  assert.equal(await cloud.initialize(),false);
+  assert.equal(cloud.getStatus().reauthRequired,false);
+  assert.deepEqual([...f.values],before);
+ }
+});
+
+test('再ログイン時の別アカウント拒否も当該セッションだけをログアウトする',async()=>{
+ const {createCloudSync}=await import('../cloud-sync.js');
+ const f=reauthFixture({loginUser:'other-manager'}),cloud=createCloudSync(f),before=[...f.values];
+ await cloud.initialize();
+ await assert.rejects(()=>cloud.signIn('other@test.invalid','fictional-password'),/別の管理者アカウント/);
+ assert.equal(cloud.getStatus().reauthRequired,true);
+ assert.deepEqual([...f.values],before);
+ assert.equal(f.calls.filter(c=>c.path==='/auth/v1/logout'&&c.query==='?scope=local').length,1);
+ assert.equal(f.calls.some(c=>c.path==='/rest/v1/shift_app_state'),false);
+});
+
+test('通常ログアウトはサーバーの当該セッションのみを解除し端末データを残す',async()=>{
+ const {createCloudSync}=await import('../cloud-sync.js');
+ const f=reauthFixture(),cloud=createCloudSync(f),before=f.values.get('shift-ipad-stores-v2');
+ assert.equal(await cloud.signOut(),true);
+ assert.equal(f.calls.length,1);
+ assert.equal(f.calls[0].query,'?scope=local');
+ assert.equal(f.values.get('shift-supabase-session-v1'),undefined);
+ assert.equal(f.values.get('shift-ipad-stores-v2'),before);
+ assert.equal(f.values.get('shift-supabase-owner-v1'),'manager-test');
+});

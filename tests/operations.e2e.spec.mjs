@@ -2132,3 +2132,53 @@ test('ログイン済み管理者が別端末同期を維持してパスワー�
  await page.getByRole('button',{name:'戻る',exact:true}).click();
  await expect(page.locator('#dialog-body')).toContainText('ログイン中：manager@test.invalid');
 });
+
+test('無効な更新トークン後にログアウトせず再ログインして同じ端末の未同期シフトを復旧する',async({page})=>{
+ const user={id:'fake-reauth-manager',email:'manager@test.invalid'};
+ let refreshes=0,logouts=0,patches=0;
+ await page.route('https://wpyhkewwzsdcstypcbmq.supabase.co/**',async route=>{
+  const req=route.request(),url=new URL(req.url()),method=req.method();
+  const reply=(body,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+  if(url.pathname==='/auth/v1/token'){
+   if(url.searchParams.get('grant_type')==='refresh_token'){
+    refreshes++;
+    return reply({error_code:'refresh_token_not_found',msg:'Invalid Refresh Token: Refresh Token Not Found'},400);
+   }
+   expect(req.postDataJSON().email).toBe(user.email);
+   return reply({user,access_token:'fake-renewed-access',refresh_token:'fake-renewed-refresh',expires_at:Math.floor(Date.now()/1000)+3600});
+  }
+  if(url.pathname==='/auth/v1/logout'){logouts++;return reply({});}
+  if(url.pathname==='/rest/v1/shift_app_admins')return reply([{user_id:user.id}]);
+  if(url.pathname==='/rest/v1/shift_app_state'&&method==='GET'&&url.searchParams.get('select')==='revision'){
+   return reply([{revision:3}]);
+  }
+  if(url.pathname==='/rest/v1/shift_app_state'&&method==='PATCH'){
+   expect(req.headers().authorization).toBe('Bearer fake-renewed-access');
+   expect(url.searchParams.get('revision')).toBe('eq.3');
+   expect(req.postDataJSON().revision).toBe(4);
+   patches++;return reply([{revision:4}]);
+  }
+  return reply({},404);
+ });
+ await openApp(page);
+ await page.evaluate(user=>{
+  localStorage.setItem('shift-supabase-owner-v1',user.id);
+  localStorage.setItem('shift-supabase-session-v1',JSON.stringify({user,access_token:'fake-expired-access',refresh_token:'fake-expired-refresh',expires_at:1}));
+  localStorage.setItem('shift-supabase-sync-v1',JSON.stringify({userId:user.id,revision:3,unsynced:true}));
+ },user);
+ await page.reload();
+ await expect(page.locator('#cloud-sync-alert')).toContainText('再ログイン');
+ const before=await page.evaluate(key=>localStorage.getItem(key),STORAGE_KEY);
+ await page.locator('#settings').click();
+ await page.locator('#cloud-sync').click();
+ await expect(page.getByLabel('メールアドレス')).toHaveValue(user.email);
+ await expect(page.getByRole('button',{name:'クラウド同期からログアウト'})).toHaveCount(0);
+ await page.getByLabel('パスワード').fill('fictional-password');
+ await page.getByRole('button',{name:'再ログイン',exact:true}).click();
+ await expect(page.locator('#cloud-sync-status')).toContainText('rev.4');
+ expect(refreshes).toBe(1);expect(logouts).toBe(0);expect(patches).toBe(1);
+ expect(await page.evaluate(key=>localStorage.getItem(key),STORAGE_KEY)).toBe(before);
+ const meta=await page.evaluate(()=>JSON.parse(localStorage.getItem('shift-supabase-sync-v1')));
+ expect(meta.unsynced).toBe(false);
+ expect(meta.revision).toBe(4);
+});

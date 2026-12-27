@@ -7,6 +7,8 @@ import {createEmployeeUi,withinFirstMonth} from './employee-dialog.js';
 import {createStateManager} from './state-manager.js';
 import {createPrintPdf} from './print-pdf.js';
 import {createCloudSync} from './cloud-sync.js';
+import {employeeViewConfig} from './employee-view-config.js';
+import {createEmployeeViewBridge} from './employee-view-bridge.js';
 import {localToday,hasDueUnconfirmedWeeks,prepareWeekFinalizations,changedSinceConfirmation} from './week-finalization.js';
 const $=s=>document.querySelector(s);
 const CLOUD_CONFLICT_MESSAGE='別の端末でシフトが更新されています。\n\nこの端末からの保存・削除は停止しました。\n設定 → 複数端末共有 →「クラウドから最新を読み込む」を実行してください。';
@@ -30,7 +32,7 @@ function setUndoAvailable(available){
  document.querySelectorAll('[data-undo]').forEach(button=>button.disabled=!available);
 }
 
-let cloudSync=null;
+let cloudSync=null,employeeView=null;
 const stateManager=createStateManager({
  onStatus:setSaveStatus,
  onUndoChange:setUndoAvailable,
@@ -396,6 +398,12 @@ $('#employees').onclick=openEmployees;$('#fixed').onclick=openFixed;$('#copy-wee
 $('#today').onclick=()=>{const d=new Date();const key=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;navigate(0,monday(key));};
 document.querySelectorAll('[data-undo]').forEach(b=>b.onclick=undo);
 $('#stores').onclick=openStores;$('#backup').onclick=openBackup;
+function openEmployeeView(){
+ const body=openDialog('従業員閲覧');
+ body.append(el('p',{role:'status'},'連携：OFF'));
+ hint(body,'店舗の公開設定が未完了のため、シフトは送信されません。');
+}
+$('#employee-view').onclick=openEmployeeView;
 
 function updateCloudSyncStatus(text){
  const message=text||'複数端末共有：未接続';
@@ -610,11 +618,15 @@ cloudSync=createCloudSync({
   const ok=stateManager.replaceRoot(candidate,{edit:false,allowCloudConflict:true,notifySaved:false});
   if(ok)stateManager.clearCloudConflict();return ok;
  },
- onStatus:updateCloudSyncStatus,
+ onStatus:message=>{updateCloudSyncStatus(message);employeeView?.onStatus();},
+ onAcceptedSchedule:employeeViewConfig.enabled?event=>employeeView?.onAcceptedSchedule(event):null,
  onConflict:()=>{stateManager.setCloudConflict();alert(CLOUD_CONFLICT_MESSAGE);},
  onRemoteLoaded:()=>{render();autoConfirmOverdue();},
  canAutoApply:()=>!$('#editor')?.open&&!preview&&!printLayoutActive
 });
+// No Firebase session, network adapter or store mapping is configured in this release.
+try{employeeView=createEmployeeViewBridge({config:employeeViewConfig,cloud:cloudSync});}
+catch{employeeView=null;} // Optional integration must not prevent manager startup.
 render();stateManager.save(false,false,false);showSettings();
 cloudSync.initialize().then(()=>{autoConfirmOverdue();showStartupBirthdayPopup();},()=>showStartupBirthdayPopup());
 const checkCloudUpdate=()=>{if(!document.hidden)cloudSync.checkForRemoteUpdate();};

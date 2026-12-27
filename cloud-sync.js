@@ -60,7 +60,8 @@ async function responseJson(response){
 
 export function createCloudSync({
  getRoot,replaceRoot,storage=globalThis.localStorage,fetchImpl=globalThis.fetch,
- onStatus=()=>{},onConflict=()=>{},onRemoteLoaded=()=>{},canAutoApply=()=>true
+ onStatus=()=>{},onConflict=()=>{},onRemoteLoaded=()=>{},canAutoApply=()=>true,
+ onAcceptedSchedule=null,onPublicationError=()=>{}
 }={}){
  let session=readStoredSession(storage);
  let storedMeta=readStoredSyncMeta(storage);
@@ -196,19 +197,49 @@ export function createCloudSync({
   const rows=await dataRequest(`shift_app_state?select=revision&owner_id=eq.${encodeURIComponent(userId)}`);
   return Array.isArray(rows)&&rows.length?Number(rows[0].revision):null;
  }
+ // Independent viewer integration: only a validated authoritative cloud snapshot.
+ // No raw roster is passed. Publication failure never changes manager save-success state.
+ function notifyAcceptedSchedule(payload,acceptedRevision,owner){
+  if(typeof onAcceptedSchedule!=='function'||!owner||session?.user?.id!==owner||!Number.isSafeInteger(acceptedRevision)||acceptedRevision<1||payload?.syncFormat!=='shift-sheet-v1')return;
+  try{
+   const safe=projectScheduleRoot(payload);
+   if(!sameJson(safe,payload))return;
+   const event={owner,revision:acceptedRevision,payload:structuredClone(safe)};
+   Promise.resolve(onAcceptedSchedule(event)).catch(()=>{try{onPublicationError();}catch{}});
+  }catch{try{onPublicationError();}catch{}}
+ }
+ function notifyAcceptedWrite(rows,payload,expectedRevision,owner){
+  if(typeof onAcceptedSchedule!=='function')return;
+  const row=Array.isArray(rows)&&rows.length===1?rows[0]:null;
+  if(row?.owner_id!==owner||Number(row?.revision)!==expectedRevision||!sameJson(row?.payload,payload))return;
+  notifyAcceptedSchedule(payload,expectedRevision,owner);
+ }
+ // Read-only recovery: do not reload/replace local data or send local drafts.
+ async function getAcceptedScheduleForPublication(){
+  const owner=session?.user?.id;
+  if(!owner||!enabled||conflicted||unsynced||pendingSaves||reauthRequired)return null;
+  const row=await readCloud();
+  if(!row||session?.user?.id!==owner||!enabled||conflicted||unsynced||pendingSaves||reauthRequired||Number(row.revision)!==revision)return null;
+  const safe=projectScheduleRoot(row.payload);
+  if(row.payload?.syncFormat!=='shift-sheet-v1'||!sameJson(safe,row.payload))return null;
+  return {owner,revision,payload:structuredClone(safe)};
+ }
  async function createCloud(){
-  const payload=projectScheduleRoot(getRoot());
+  const payload=projectScheduleRoot(getRoot()), owner=session.user.id;
   const rows=await dataRequest('shift_app_state',{
    method:'POST',prefer:'return=representation',
    body:{owner_id:session.user.id,payload,revision:1}
   });
   revision=Number(rows?.[0]?.revision||1);
   enabled=true;conflicted=false;unsynced=false;persistSyncMeta();
+  notifyAcceptedWrite(rows,payload,1,owner);
   status(`複数端末共有：同期済み（rev.${revision}）`);
  }
  async function loadRemote(row){
   const remote=projectScheduleRoot(row.payload);
   let loadedRevision=Number(row.revision);
+  const owner=session.user.id;
+  let proof=typeof onAcceptedSchedule==='function'&&sameJson(remote,row.payload)&&row.payload?.syncFormat==='shift-sheet-v1';
   if(!sameJson(remote,row.payload)){
    const next=loadedRevision+1;
    const rows=await dataRequest(`shift_app_state?owner_id=eq.${encodeURIComponent(session.user.id)}&revision=eq.${loadedRevision}`,{
@@ -217,12 +248,14 @@ export function createCloudSync({
    });
    if(!Array.isArray(rows)||rows.length===0){setConflict();throw Error('クラウドのデータを安全に切り替えられませんでした。最新データを読み込んでください。');}
    loadedRevision=Number(rows[0].revision||next);
+   proof=typeof onAcceptedSchedule==='function'&&rows.length===1&&rows[0]?.owner_id===owner&&Number(rows[0]?.revision)===next&&sameJson(rows[0]?.payload,remote);
   }
   const payload=mergeScheduleRoot(remote,getRoot());
   if(!replaceRoot(payload))throw Error('クラウドのシフト表を端末へ保存できませんでした。');
   revision=loadedRevision;
   enabled=true;conflicted=false;unsynced=false;persistSyncMeta();
   onRemoteLoaded();
+  if(proof)notifyAcceptedSchedule(remote,loadedRevision,owner);
   status(`複数端末共有：同期済み（rev.${revision}）`);
  }
  async function bootstrap(){
@@ -235,13 +268,14 @@ export function createCloudSync({
  }
  async function saveSnapshot(snapshot){
   if(!enabled||conflicted||!session?.user?.id||revision===null)return false;
-  const expected=revision,next=expected+1;
+  const expected=revision,next=expected+1,owner=session.user.id,payload=projectScheduleRoot(snapshot);
   const rows=await dataRequest(`shift_app_state?owner_id=eq.${encodeURIComponent(session.user.id)}&revision=eq.${expected}`,{
    method:'PATCH',prefer:'return=representation',
-   body:{payload:projectScheduleRoot(snapshot),revision:next,updated_at:new Date().toISOString()}
+   body:{payload,revision:next,updated_at:new Date().toISOString()}
   });
   if(!Array.isArray(rows)||rows.length===0){setConflict();return false;}
   revision=Number(rows[0].revision||next);persistSyncMeta();
+  notifyAcceptedWrite(rows,payload,next,owner);
   return true;
  }
  function queueSave(root){
@@ -465,7 +499,7 @@ export function createCloudSync({
  }
 
  return {
-  initialize,signIn,signOut,changePassword,reloadFromCloud,queueSave,checkForRemoteUpdate,
+  initialize,signIn,signOut,changePassword,reloadFromCloud,queueSave,checkForRemoteUpdate,getAcceptedScheduleForPublication,
   getStatus:()=>({
    signedIn:Boolean(session?.access_token),email:session?.user?.email||'',
    enabled,revision,conflicted,pendingSaves,unsynced,reauthRequired,ownerBound:Boolean(ownerUserId),syncMetaWriteFailed,sessionStorageWriteFailed

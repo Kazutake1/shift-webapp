@@ -8,6 +8,7 @@ import {createStateManager} from './state-manager.js';
 import {createPrintPdf} from './print-pdf.js';
 import {createCloudSync} from './cloud-sync.js';
 import {employeeViewConfig} from './employee-view-config.js';
+import {verifyPilotPublisher,pilotCode} from './employee-view-connection.js';
 import {createEmployeeViewBridge} from './employee-view-bridge.js';
 import {localToday,hasDueUnconfirmedWeeks,prepareWeekFinalizations,highlightedWeekChanges,clearWeekHighlights} from './week-finalization.js';
 const $=s=>document.querySelector(s);
@@ -406,7 +407,35 @@ $('#stores').onclick=openStores;$('#backup').onclick=openBackup;
 function openEmployeeView(){
  const body=openDialog('従業員閲覧');
  body.append(el('p',{role:'status'},'連携：OFF'));
- hint(body,'店舗の公開設定が未完了のため、シフトは送信されません。');
+ const selected=stateManager.getRoot().activeStoreId;
+ body.append(el('p',{},'対象店舗：'+stateManager.getState().store));
+ body.append(el('p',{},'閲覧用店舗コード：'+pilotCode));
+ const password=el('input',{type:'password',autocomplete:'current-password',minlength:'8',required:''});
+ const status=el('p',{role:'status','aria-live':'polite'});
+ $('#editor').addEventListener('close',()=>{password.value='';},{once:true});
+ const actions=el('div',{class:'actions'});
+ const check=button('接続確認',async()=>{
+  if(!password.reportValidity()||stateManager.getRoot().activeStoreId!==selected)return;
+  const secret=password.value;password.value='';check.disabled=true;password.disabled=true;
+  status.textContent='接続確認中…';
+  const controller=new AbortController(),dialog=$('#editor');
+  const cancel=()=>controller.abort();
+  dialog.addEventListener('close',cancel,{once:true});
+  const timeout=setTimeout(cancel,15000);
+  try{
+   await verifyPilotPublisher({password:secret,signal:controller.signal});
+   if(!controller.signal.aborted&&body.contains(status)&&stateManager.getRoot().activeStoreId===selected)
+    status.textContent='接続確認済み。シフト送信はOFFのままです。';
+  }catch{if(!controller.signal.aborted&&body.contains(status))status.textContent='接続できません。公開担当のパスワードと店舗権限を確認してください。';}
+  finally{
+   clearTimeout(timeout);dialog.removeEventListener('close',cancel);
+   password.disabled=false;check.disabled=false;
+   if(controller.signal.aborted&&dialog.open&&body.contains(status))status.textContent='接続確認が中断されました。';
+  }
+ },'primary');
+ actions.append(check);
+ body.append(field('公開担当パスワード',password),actions,status);
+ hint(body,'接続確認のみ行います。シフトは送信されません。');
 }
 $('#employee-view').onclick=openEmployeeView;
 

@@ -2184,3 +2184,29 @@ test('無効な更新トークン後にログアウトせず再ログインし�
  expect(meta.unsynced).toBe(false);
  expect(meta.revision).toBe(4);
 });
+
+test('従業員閲覧は初期OFFで設定を開いても既存データや外部通信に影響しない',async({page})=>{
+ const external=[];
+ await page.route('**/*',route=>{
+  if(new URL(route.request().url()).origin==='http://127.0.0.1:4173')return route.continue();
+  external.push(route.request().url());return route.abort();
+ });
+ await openApp(page);
+ await page.evaluate(()=>localStorage.setItem('shift-viewer-enabled','true'));
+ const before=await page.evaluate(key=>localStorage.getItem(key),STORAGE_KEY);
+ for(const width of [390,834,1180]){
+  await page.setViewportSize({width,height:820});
+  await page.locator('#settings').click();
+  await page.locator('#employee-view').click();
+  await expect(page.locator('#dialog-title')).toHaveText('従業員閲覧');
+  await expect(page.locator('#dialog-body [role=status]')).toHaveText('連携：OFF');
+  await expect(page.locator('#dialog-body input')).toHaveCount(0);
+  expect(await page.locator('#editor').evaluate(e=>e.scrollWidth<=e.clientWidth+1)).toBe(true);
+  await page.locator('#close').click();
+  await page.locator('#settings-back').click();
+  await expect(page.locator('#schedule')).toBeVisible();
+ }
+ expect(await page.evaluate(key=>localStorage.getItem(key),STORAGE_KEY)).toBe(before);
+ expect(await page.evaluate(()=>localStorage.getItem('shift-viewer-publication-lab-v2'))).toBeNull();
+ expect(external).toEqual([]);
+});

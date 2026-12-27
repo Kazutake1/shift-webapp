@@ -15,7 +15,7 @@ import {
   employeeShiftName,employeeShiftConflicts,employeeAvailableOn,employeeRetiredBy,copyPreviousWeekEmployeeShifts,fixedSetting,fixedTextAt,timedTextLabel,bands
 } from '../model.js';
 import {migrate,newStore,validateRoot,backupText,parseBackup,parseBackupInfo,mergeStoreBackup,MAX_BACKUP_PLAIN_BYTES,STORAGE_WARNING_BYTES,utf8Bytes} from '../stores.js';
-import {confirmationDate,localToday,hasDueUnconfirmedWeeks,prepareWeekFinalizations,changedSinceConfirmation,highlightedWeekChanges,clearWeekHighlights} from '../week-finalization.js';
+import {confirmationDate,localToday,hasDueUnconfirmedWeeks,prepareWeekFinalizations,changedSinceConfirmation,highlightedWeekChanges,clearCellHighlight} from '../week-finalization.js';
 import {createStateManager} from '../state-manager.js';
 import {birthdayNotices,japanToday} from '../birthdays.js';
 import {birthdayGiftChecklist} from '../birthdays.js';
@@ -1744,32 +1744,41 @@ test('通常ログアウトはサーバーの当該セッションのみを解�
 });
 
 
-test('強調解除は確定済み勤務・確定時刻に触れず、その後の勤務・追加作業・空欄の差分を再表示する',()=>{
+test('個別強調解除は選択セルだけ変更し、確定状態・他セルの強調・従来の解除状態を維持する',()=>{
  const root=migrate(),store=root.stores[0],week=store.weeks[store.current];
  prepareWeekFinalizations(root,structuredClone(root),{today:'2026-10-15',at:'2026-10-15T00:00:00Z'});
  const confirmed=structuredClone(week.confirmation),originalShift=structuredClone(week.days[0].shifts[0][0]);
- assert.equal(clearWeekHighlights(week),false);
+ const first={day:0,kind:'shift',row:0,band:0},empty={day:0,kind:'shift',row:1,band:0},extra={day:1,kind:'extra',band:1};
+ assert.equal(clearCellHighlight(week,first),false);
  week.days[0].shifts[0][0].end=480;
  week.days[0].shifts[1][0]=null;
  week.days[1].extras[1]={type:'task',text:'架空作業'};
  const edited=structuredClone(week.days);
  assert.equal(highlightedWeekChanges(week).length,3);
- assert.equal(clearWeekHighlights(week),true);
+ assert.equal(clearCellHighlight(week,first),true);
+ assert.deepEqual(highlightedWeekChanges(week),[empty,extra]);
+ assert.equal(clearCellHighlight(week,first),false);
+ assert.equal(clearCellHighlight(week,{day:7,kind:'shift',row:0,band:0}),false);
+ assert.equal(clearCellHighlight(week,empty),true);
+ assert.deepEqual(highlightedWeekChanges(week),[extra]);
+ assert.equal(clearCellHighlight(week,extra),true);
  assert.deepEqual(week.confirmation,confirmed);
  assert.deepEqual(week.days,edited);
  assert.equal(changedSinceConfirmation(week).length,3);
  assert.deepEqual(highlightedWeekChanges(week),[]);
  assert.equal(week.highlightAcknowledgement.cells.length,3);
- // A later return to the original confirmed shift is itself a new change.
+ // A later return to the original confirmed value is a new change; clearing
+ // it removes just that override and leaves the other acknowledgements intact.
  week.days[0].shifts[0][0]=originalShift;
- assert.deepEqual(highlightedWeekChanges(week),[{day:0,kind:'shift',row:0,band:0}]);
  week.days[1].extras[1]=null;
- assert.equal(highlightedWeekChanges(week).length,2);
- week.days[2].shifts[0][0].end=480;
- assert.equal(highlightedWeekChanges(week).length,3);
- assert.equal(clearWeekHighlights(week),true);
- assert.deepEqual(highlightedWeekChanges(week),[]);
+ assert.deepEqual(highlightedWeekChanges(week),[first,extra]);
+ assert.equal(clearCellHighlight(week,first),true);
+ assert.deepEqual(highlightedWeekChanges(week),[extra]);
  assert.equal(week.highlightAcknowledgement.cells.length,2);
+ assert.equal(clearCellHighlight(week,extra),true);
+ assert.equal(week.highlightAcknowledgement.cells.length,1);
+ week.days[2].shifts[0][0].end=480;
+ assert.deepEqual(highlightedWeekChanges(week),[{day:2,kind:'shift',row:0,band:0}]);
  assert.deepEqual(week.confirmation,confirmed);
 });
 
@@ -1781,7 +1790,7 @@ test('強調解除の状態は店舗・週別のバックアップに保持し�
  prepareWeekFinalizations(root,structuredClone(root),{today:'2026-10-15',at:'2026-10-15T00:00:00Z'});
  for(const item of [week,store.weeks[next],other.weeks[other.current]])item.days[0].shifts[0][0].end=480;
  const priorPayload=projectScheduleRoot(root);
- assert.equal(clearWeekHighlights(week),true);
+ assert.equal(clearCellHighlight(week,{day:0,kind:'shift',row:0,band:0}),true);
  assert.equal(highlightedWeekChanges(store.weeks[next]).length,1);
  assert.equal(highlightedWeekChanges(other.weeks[other.current]).length,1);
  assert.deepEqual(projectScheduleRoot(root),priorPayload);
@@ -1807,12 +1816,12 @@ test('強調解除は端末の保存失敗時に元の色分けを維持し、�
  const manager=createStateManager({storage:{getItem:k=>memory.get(k)??null,setItem:(k,v)=>{if(fail)throw Error('quota');memory.set(k,v);}},onSaved:(_,options)=>saved.push(options),onBeforeSave:(candidate,previous)=>prepareWeekFinalizations(candidate,previous,{today:'2026-10-15'})});
  const current=()=>manager.getState().weeks[manager.getState().current];
  const before=JSON.stringify(manager.getRoot());
- assert.equal(manager.persistChange(()=>clearWeekHighlights(current()),true,false),false);
+ assert.equal(manager.persistChange(()=>clearCellHighlight(current(),{day:0,kind:'shift',row:0,band:0}),true,false),false);
  assert.equal(JSON.stringify(manager.getRoot()),before);
  assert.equal(highlightedWeekChanges(current()).length,1);
  assert.equal(saved.length,0);
  fail=false;
- assert.equal(manager.persistChange(()=>clearWeekHighlights(current()),true,false),true);
+ assert.equal(manager.persistChange(()=>clearCellHighlight(current(),{day:0,kind:'shift',row:0,band:0}),true,false),true);
  assert.deepEqual(highlightedWeekChanges(current()),[]);
  assert.deepEqual(saved,[{edit:true,sync:false}]);
  assert.equal(manager.undoLast().ok,true);
@@ -1823,7 +1832,7 @@ test('強調解除は端末の保存失敗時に元の色分けを維持し、�
 test('不正な強調解除データはバックアップ検証で拒否する',()=>{
  const root=migrate(),store=root.stores[0],week=store.weeks[store.current];
  prepareWeekFinalizations(root,structuredClone(root),{today:'2026-10-15',at:'2026-10-15T00:00:00Z'});
- week.days[0].shifts[0][0].end=480;clearWeekHighlights(week);
+ week.days[0].shifts[0][0].end=480;clearCellHighlight(week,{day:0,kind:'shift',row:0,band:0});
  const valid=structuredClone(week.highlightAcknowledgement);
  for(const broken of [
   {...valid,confirmedAt:'2026-10-16T00:00:00Z'},

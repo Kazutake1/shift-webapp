@@ -122,12 +122,13 @@ test('確定後に編集したシフト枠だけ色分けし、履歴ボタン�
  expect(state).toEqual({version:2,snapshot:true,history:false});
 });
 
-test('表示中の週の黄色を手動解除し、再読込後の新規変更だけ再強調する',async({page})=>{
+test('黄色のセル単位で強調を解除し、他セル・勤務内容・再編集・印刷を維持する',async({page})=>{
  await openApp(page);
- const clear=page.getByRole('button',{name:'強調を解除'});
+ const clear=page.getByRole('button',{name:'このセルの強調を解除'});
  const shift=page.locator('#schedule td.employee-slot').first();
- async function change(end){
-  await shift.locator('button').click();
+ const another=page.locator('#schedule td.employee-slot').nth(5);
+ async function change(cell,end){
+  await cell.locator('button').click();
   await page.locator('#editor input[type=time]').last().fill(end);
   page.once('dialog',dialog=>dialog.accept());
   await page.locator('#editor').getByRole('button',{name:'保存',exact:true}).click();
@@ -136,45 +137,75 @@ test('表示中の週の黄色を手動解除し、再読込後の新規変更�
   const root=JSON.parse(localStorage.getItem(key)),store=root.stores.find(s=>s.id===root.activeStoreId);
   return store.weeks[store.current];
  },STORAGE_KEY);
- await expect(clear).toBeHidden();
- await change('08:00');
+ await expect(page.locator('#clear-highlight')).toHaveCount(0);
+ await shift.locator('button').click();
+ await expect(clear).toHaveCount(0);
+ await page.locator('#close').click();
+ await change(shift,'08:00');
+ await change(another,'08:00');
  await expect(shift).toHaveClass(/post-confirm-change/);
+ await expect(another).toHaveClass(/post-confirm-change/);
  await expect(shift.locator('button')).toHaveAccessibleName(/変更あり/);
+ await expect(clear).toHaveCount(0);
+ const before=await getWeek();
+ await shift.locator('button').click();
  await expect(clear).toBeVisible();
  for(const width of [390,834,1180]){
   await page.setViewportSize({width,height:820});
   await expect(clear).toBeVisible();
-  const aligned=await page.evaluate(()=>{
-   const header=document.querySelector('.paper-header').getBoundingClientRect();
-   const control=document.querySelector('#clear-highlight').getBoundingClientRect();
-   const period=document.querySelector('#paper-period').getBoundingClientRect();
-   const overlap=control.left<period.right&&control.right>period.left&&control.top<period.bottom&&control.bottom>period.top;
-   return !overlap&&control.height>=44&&control.left>=header.left-1&&control.right<=header.right+1&&period.right<=header.right+1;
+  const aligned=await clear.evaluate(control=>{
+   const dialog=control.closest('dialog').getBoundingClientRect(),r=control.getBoundingClientRect();
+   return r.height>=44&&r.left>=dialog.left&&r.right<=dialog.right;
   });
   expect(aligned).toBe(true);
  }
- const before=await getWeek();
- page.once('dialog',dialog=>dialog.dismiss());
  await clear.click();
- await expect(shift).toHaveClass(/post-confirm-change/);
- page.once('dialog',dialog=>dialog.accept());
- await clear.click();
- await expect(clear).toBeHidden();
+ await expect(clear).toHaveCount(0);
+ await expect(page.locator('#editor')).toBeVisible();
  await expect(shift).not.toHaveClass(/post-confirm-change/);
+ await expect(another).toHaveClass(/post-confirm-change/);
  await expect(page.locator('#week-confirm-status')).toHaveText('確定済み');
  const after=await getWeek();
  expect(after.days).toEqual(before.days);
  expect(after.confirmation).toEqual(before.confirmation);
+ await page.locator('#close').click();
  await page.reload();
  await expect(shift).not.toHaveClass(/post-confirm-change/);
- await change('09:00');
+ await expect(another).toHaveClass(/post-confirm-change/);
+ await change(shift,'09:00');
  await expect(shift).toHaveClass(/post-confirm-change/);
- await expect(clear).toBeVisible();
- await page.evaluate(()=>document.body.classList.add('print-layout'));
- await expect(clear).toBeHidden();
- await page.evaluate(()=>document.body.classList.remove('print-layout'));
+ // Deleting a confirmed shift also highlights its empty cell, which can be
+ // acknowledged in the existing employee selection dialog.
+ await another.locator('button').click();
+ page.once('dialog',dialog=>dialog.accept());
+ await page.locator('#editor').getByRole('button',{name:'削除',exact:true}).click();
+ await expect(another).toHaveClass(/post-confirm-change/);
+ await another.locator('button').click();
+ await expect(clear).toBeVisible();await clear.click();
+ await expect(another).not.toHaveClass(/post-confirm-change/);
+ await expect(shift).toHaveClass(/post-confirm-change/);
+ await page.locator('#close').click();
  await page.locator('#preview').click();
- await expect(page.frameLocator('.preview-sheet').locator('#clear-highlight')).toHaveCount(0);
+ await expect(page.frameLocator('.preview-sheet').locator('#clear-highlight,.cell-highlight-action')).toHaveCount(0);
+});
+
+test('不定期作業の強調解除は対象セルの入力内容を維持する',async({page})=>{
+ await openApp(page);
+ const extra=page.locator('#schedule tr.extra').first().locator('td.slot').first();
+ await extra.locator('button').click();
+ await page.locator('#editor').getByRole('button',{name:'不定期作業',exact:true}).click();
+ await page.locator('#editor').getByPlaceholder('作業内容').fill('架空の特別作業');
+ await page.locator('#editor').getByRole('button',{name:'登録',exact:true}).click();
+ await expect(extra).toHaveClass(/post-confirm-change/);
+ const before=await extra.locator('button').innerText();
+ await extra.locator('button').click();
+ await page.getByRole('button',{name:'このセルの強調を解除'}).click();
+ await expect(extra).not.toHaveClass(/post-confirm-change/);
+ await expect(extra.locator('button')).toHaveText(before);
+ await page.locator('#close').click();
+ await page.reload();
+ await expect(extra).not.toHaveClass(/post-confirm-change/);
+ await expect(extra.locator('button')).toHaveText(before);
 });
 
 test('確定済み表記は編集時だけ店名右横に表示する',async({page})=>{

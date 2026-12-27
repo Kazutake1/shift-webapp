@@ -27,6 +27,18 @@ function validateWeekConfirmation(confirmation){
   else check(false);
  }
 }
+function validateHighlightAcknowledgement(week){
+ const value=week.highlightAcknowledgement;
+ check(value&&week.confirmation&&value.confirmedAt===week.confirmation.confirmedAt&&Array.isArray(value.cells)&&value.cells.length>0&&value.cells.length<=140);
+ const keys=new Set();
+ for(const cell of value.cells){
+  check(cell&&Number.isInteger(cell.day)&&cell.day>=0&&cell.day<7&&Number.isInteger(cell.band)&&cell.band>=0&&cell.band<5);
+  if(cell.kind==='shift')check(Number.isInteger(cell.row)&&cell.row>=0&&cell.row<3&&validShift(cell.value));
+  else check(cell.kind==='extra'&&cell.row===undefined&&validExtra(cell.value));
+  const key=JSON.stringify([cell.day,cell.kind,cell.row??null,cell.band]);
+  check(!keys.has(key));keys.add(key);
+ }
+}
 export function validateRoot(root){
  check(root?.version===2&&Array.isArray(root.stores)&&root.stores.length>0);
  check(root.birthdayAcknowledgements===undefined||Array.isArray(root.birthdayAcknowledgements)&&root.birthdayAcknowledgements.every(k=>str(k,500)));
@@ -43,6 +55,7 @@ export function validateRoot(root){
   for(const [key,w] of Object.entries(s.weeks)){
    check(date(key)&&monday(key)===key&&w?.start===key&&Array.isArray(w.days)&&w.days.length===7);
    if(w.confirmation!==undefined)validateWeekConfirmation(w.confirmation);
+   if(w.highlightAcknowledgement!==undefined)validateHighlightAcknowledgement(w);
    w.days.forEach((d,i)=>{
     check(d?.date===addDays(key,i)&&str(d.notes,180)&&Array.isArray(d.shifts)&&d.shifts.length===3&&Array.isArray(d.extras)&&d.extras.length===5);
     for(const row of d.shifts){check(Array.isArray(row)&&row.length===5);for(const shift of row)check(shift===null||person(shift)&&Number.isInteger(shift.start)&&Number.isInteger(shift.end)&&shift.start>=360&&shift.end<=1800&&shift.end>shift.start);}

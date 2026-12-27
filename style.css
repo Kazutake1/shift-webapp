@@ -621,7 +621,15 @@ body.print-layout #schedule .post-confirm-change{background:transparent!importan
 /* v173: confirmed label beside the store name on the editing screen only. */
 .paper-store-heading{display:inline-flex;align-items:baseline;gap:8px;min-width:0}
 #week-confirm-status{font-size:11px;font-weight:500;line-height:1.2;color:#64748b;white-space:nowrap}
-#week-confirm-status[hidden]{display:none!important}
+#week-confirm-status[hidden],#clear-highlight[hidden]{display:none!important}
+#clear-highlight{font-size:12px;font-weight:500;white-space:nowrap;padding:8px 12px;min-height:44px;color:#193f58;background:#fff;border-color:#b5c3cc}
+#clear-highlight:hover{background:#edf4f8}
+@media screen{
+ body:not(.print-layout) .paper-header:has(#clear-highlight:not([hidden])){align-items:center;flex-wrap:wrap;gap:8px}
+ body:not(.print-layout) .paper-header:has(#clear-highlight:not([hidden])) #paper-period{flex-shrink:0;white-space:nowrap}
+ body:not(.print-layout) .paper-store-heading:has(#clear-highlight:not([hidden])){align-items:center;flex-wrap:wrap;gap:6px;flex:1 1 160px}
+ body:not(.print-layout) .paper-store-heading:has(#clear-highlight:not([hidden])) #store-name{overflow-wrap:anywhere}
+}
 body.print-layout .paper-store-heading{display:contents}
 body.print-layout #week-confirm-status{display:none!important}
 @media print{#week-confirm-status{display:none!important}.paper-store-heading{display:contents}}

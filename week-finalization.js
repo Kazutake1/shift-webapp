@@ -26,6 +26,39 @@ export function diffWeekDays(before,after){
 export function changedSinceConfirmation(week){
  return week.confirmation?diffWeekDays(week.confirmation.snapshot,week):[];
 }
+// The acknowledgement is a display-only baseline for the changed cells. Keep
+// the original confirmation snapshot and timestamp immutable.
+const cellKey=({day,kind,row,band})=>`${day}:${kind}:${row??''}:${band}`;
+const cellValue=(source,{day,kind,row,band})=>kind==='shift'
+ ?source.days[day].shifts[row][band]:source.days[day].extras[band];
+
+export function highlightedWeekChanges(week){
+ if(!week.confirmation)return [];
+ const original=week.confirmation.snapshot;
+ const cleared=week.highlightAcknowledgement?.confirmedAt===week.confirmation.confirmedAt
+  ?week.highlightAcknowledgement.cells:[];
+ if(!cleared.length)return changedSinceConfirmation(week);
+ const changes=new Map(diffWeekDays(original,week).map(cell=>[cellKey(cell),cell]));
+ for(const cell of cleared){
+  const key=cellKey(cell);
+  if(same(cell.value,cellValue(week,cell)))changes.delete(key);
+  else if(!changes.has(key)){
+   const {day,kind,row,band}=cell;
+   const location=kind==='shift'?{day,kind,row,band}:{day,kind,band};
+   changes.set(key,location);
+  }
+ }
+ return [...changes.values()];
+}
+
+export function clearWeekHighlights(week){
+ if(!highlightedWeekChanges(week).length)return false;
+ // Sparse, bounded by this week's 140 shift/extra slots. Do not accumulate history.
+ const cells=changedSinceConfirmation(week).map(cell=>({...cell,value:copy(cellValue(week,cell))}));
+ if(cells.length)week.highlightAcknowledgement={confirmedAt:week.confirmation.confirmedAt,cells};
+ else delete week.highlightAcknowledgement;
+ return true;
+}
 export function hasDueUnconfirmedWeeks(root,today=localToday()){
  return root.stores.some(store=>Object.values(store.weeks).some(week=>!week.confirmation&&today>=confirmationDate(week.start)));
 }

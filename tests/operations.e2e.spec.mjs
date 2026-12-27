@@ -2197,7 +2197,7 @@ test('従業員閲覧は初期OFFで設定を開いても既存データや外�
  for(const width of [390,834,1180]){
   await page.setViewportSize({width,height:820});
   await page.locator('#settings').click();
-  await page.getByRole('button',{name:'従業員閲覧',exact:true}).click();
+  await page.locator('#employee-view').click();
   await expect(page.locator('#dialog-title')).toHaveText('従業員閲覧');
   await expect(page.locator('#dialog-body [role=status]')).toHaveText('連携：OFF');
   await expect(page.locator('#dialog-body input')).toHaveCount(0);

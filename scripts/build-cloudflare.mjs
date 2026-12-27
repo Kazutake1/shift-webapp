@@ -18,6 +18,7 @@ const publicAssets=[
   'week-finalization.js',
   'cloud-sync.js',
   'employee-view-config.js',
+  'employee-view-connection.js',
   'employee-view-bridge.js',
   'employee-view-coordinator.js',
   'employee-view-queue.js',

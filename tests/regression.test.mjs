@@ -15,7 +15,7 @@ import {
   employeeShiftName,employeeShiftConflicts,employeeAvailableOn,employeeRetiredBy,copyPreviousWeekEmployeeShifts,fixedSetting,fixedTextAt,timedTextLabel,bands
 } from '../model.js';
 import {migrate,newStore,validateRoot,backupText,parseBackup,parseBackupInfo,mergeStoreBackup,MAX_BACKUP_PLAIN_BYTES,STORAGE_WARNING_BYTES,utf8Bytes} from '../stores.js';
-import {confirmationDate,localToday,hasDueUnconfirmedWeeks,prepareWeekFinalizations,changedSinceConfirmation} from '../week-finalization.js';
+import {confirmationDate,localToday,hasDueUnconfirmedWeeks,prepareWeekFinalizations,changedSinceConfirmation,highlightedWeekChanges,clearWeekHighlights} from '../week-finalization.js';
 import {createStateManager} from '../state-manager.js';
 import {birthdayNotices,japanToday} from '../birthdays.js';
 import {birthdayGiftChecklist} from '../birthdays.js';
@@ -1741,4 +1741,99 @@ test('通常ログアウトはサーバーの当該セッションのみを解�
  assert.equal(f.values.get('shift-supabase-session-v1'),undefined);
  assert.equal(f.values.get('shift-ipad-stores-v2'),before);
  assert.equal(f.values.get('shift-supabase-owner-v1'),'manager-test');
+});
+
+
+test('強調解除は確定済み勤務・確定時刻に触れず、その後の勤務・追加作業・空欄の差分を再表示する',()=>{
+ const root=migrate(),store=root.stores[0],week=store.weeks[store.current];
+ prepareWeekFinalizations(root,structuredClone(root),{today:'2026-10-15',at:'2026-10-15T00:00:00Z'});
+ const confirmed=structuredClone(week.confirmation),originalShift=structuredClone(week.days[0].shifts[0][0]);
+ assert.equal(clearWeekHighlights(week),false);
+ week.days[0].shifts[0][0].end=480;
+ week.days[0].shifts[1][0]=null;
+ week.days[1].extras[1]={type:'task',text:'架空作業'};
+ const edited=structuredClone(week.days);
+ assert.equal(highlightedWeekChanges(week).length,3);
+ assert.equal(clearWeekHighlights(week),true);
+ assert.deepEqual(week.confirmation,confirmed);
+ assert.deepEqual(week.days,edited);
+ assert.equal(changedSinceConfirmation(week).length,3);
+ assert.deepEqual(highlightedWeekChanges(week),[]);
+ assert.equal(week.highlightAcknowledgement.cells.length,3);
+ // A later return to the original confirmed shift is itself a new change.
+ week.days[0].shifts[0][0]=originalShift;
+ assert.deepEqual(highlightedWeekChanges(week),[{day:0,kind:'shift',row:0,band:0}]);
+ week.days[1].extras[1]=null;
+ assert.equal(highlightedWeekChanges(week).length,2);
+ week.days[2].shifts[0][0].end=480;
+ assert.equal(highlightedWeekChanges(week).length,3);
+ assert.equal(clearWeekHighlights(week),true);
+ assert.deepEqual(highlightedWeekChanges(week),[]);
+ assert.equal(week.highlightAcknowledgement.cells.length,2);
+ assert.deepEqual(week.confirmation,confirmed);
+});
+
+test('強調解除の状態は店舗・週別のバックアップに保持し、クラウド送信対象を増やさない',async()=>{
+ const {projectScheduleRoot,mergeScheduleRoot}=await import('../schedule-sync.js');
+ const root=migrate(),store=root.stores[0],week=store.weeks[store.current];
+ const other=structuredClone(store);other.id='other';root.stores.push(other);
+ const next=addDays(store.current,7);ensureWeek(store,next);
+ prepareWeekFinalizations(root,structuredClone(root),{today:'2026-10-15',at:'2026-10-15T00:00:00Z'});
+ for(const item of [week,store.weeks[next],other.weeks[other.current]])item.days[0].shifts[0][0].end=480;
+ const priorPayload=projectScheduleRoot(root);
+ assert.equal(clearWeekHighlights(week),true);
+ assert.equal(highlightedWeekChanges(store.weeks[next]).length,1);
+ assert.equal(highlightedWeekChanges(other.weeks[other.current]).length,1);
+ assert.deepEqual(projectScheduleRoot(root),priorPayload);
+ const backup=parseBackup(backupText(root)),restored=backup.stores[0].weeks[store.current];
+ assert.deepEqual(restored.highlightAcknowledgement,week.highlightAcknowledgement);
+ assert.deepEqual(highlightedWeekChanges(restored),[]);
+ const merged=mergeScheduleRoot(priorPayload,root);
+ assert.deepEqual(highlightedWeekChanges(merged.stores[0].weeks[store.current]),[]);
+ const remote=structuredClone(priorPayload);remote.stores[0].weeks[store.current].days[0].shifts[0][0].end=510;
+ const changed=mergeScheduleRoot(remote,root);
+ assert.deepEqual(highlightedWeekChanges(changed.stores[0].weeks[store.current]),[{day:0,kind:'shift',row:0,band:0}]);
+ const otherConfirmation=structuredClone(remote);
+ otherConfirmation.stores[0].weeks[store.current].confirmation.confirmedAt='2026-10-16T00:00:00Z';
+ assert.equal(Object.hasOwn(mergeScheduleRoot(otherConfirmation,root).stores[0].weeks[store.current],'highlightAcknowledgement'),false);
+});
+
+test('強調解除は端末の保存失敗時に元の色分けを維持し、正常時にもクラウド保存を起動しない',()=>{
+ const root=migrate(),store=root.stores[0],week=store.weeks[store.current];
+ prepareWeekFinalizations(root,structuredClone(root),{today:'2026-10-15',at:'2026-10-15T00:00:00Z'});
+ week.days[0].shifts[0][0].end=480;
+ const memory=new Map([['shift-ipad-stores-v2',JSON.stringify(root)]]);
+ let fail=true;const saved=[];
+ const manager=createStateManager({storage:{getItem:k=>memory.get(k)??null,setItem:(k,v)=>{if(fail)throw Error('quota');memory.set(k,v);}},onSaved:(_,options)=>saved.push(options),onBeforeSave:(candidate,previous)=>prepareWeekFinalizations(candidate,previous,{today:'2026-10-15'})});
+ const current=()=>manager.getState().weeks[manager.getState().current];
+ const before=JSON.stringify(manager.getRoot());
+ assert.equal(manager.persistChange(()=>clearWeekHighlights(current()),true,false),false);
+ assert.equal(JSON.stringify(manager.getRoot()),before);
+ assert.equal(highlightedWeekChanges(current()).length,1);
+ assert.equal(saved.length,0);
+ fail=false;
+ assert.equal(manager.persistChange(()=>clearWeekHighlights(current()),true,false),true);
+ assert.deepEqual(highlightedWeekChanges(current()),[]);
+ assert.deepEqual(saved,[{edit:true,sync:false}]);
+ assert.equal(manager.undoLast().ok,true);
+ assert.equal(highlightedWeekChanges(current()).length,1);
+ assert.deepEqual(current().confirmation,week.confirmation);
+});
+
+test('不正な強調解除データはバックアップ検証で拒否する',()=>{
+ const root=migrate(),store=root.stores[0],week=store.weeks[store.current];
+ prepareWeekFinalizations(root,structuredClone(root),{today:'2026-10-15',at:'2026-10-15T00:00:00Z'});
+ week.days[0].shifts[0][0].end=480;clearWeekHighlights(week);
+ const valid=structuredClone(week.highlightAcknowledgement);
+ for(const broken of [
+  {...valid,confirmedAt:'2026-10-16T00:00:00Z'},
+  {...valid,cells:[...valid.cells,...valid.cells]},
+  {...valid,cells:[{...valid.cells[0],day:7}]},
+  {...valid,cells:[{...valid.cells[0],value:{...valid.cells[0].value,end:0}}]}
+ ]){
+  week.highlightAcknowledgement=broken;
+  assert.throws(()=>validateRoot(root));
+ }
+ week.highlightAcknowledgement=valid;
+ assert.doesNotThrow(()=>validateRoot(root));
 });

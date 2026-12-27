@@ -99,6 +99,9 @@ export function mergeScheduleRoot(remoteRoot,localRoot){
     week.days.forEach((day,index)=>{day.notes=localWeek.days[index]?.notes||'';});
     if(week.confirmation&&localWeek.confirmation?.confirmedAt===week.confirmation.confirmedAt){
      week.confirmation.snapshot.days.forEach((day,index)=>{day.notes=localWeek.confirmation.snapshot.days[index]?.notes||'';});
+     // Acknowledged highlights stay on this device. The original confirmation
+     // is still the cloud baseline; changed remote cell values are highlighted again.
+     if(localWeek.highlightAcknowledgement)week.highlightAcknowledgement=copy(localWeek.highlightAcknowledgement);
     }
    }
    mapWeekNamesToLocal(week,merged.employees);

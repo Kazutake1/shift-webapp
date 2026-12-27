@@ -122,6 +122,61 @@ test('確定後に編集したシフト枠だけ色分けし、履歴ボタン�
  expect(state).toEqual({version:2,snapshot:true,history:false});
 });
 
+test('表示中の週の黄色を手動解除し、再読込後の新規変更だけ再強調する',async({page})=>{
+ await openApp(page);
+ const clear=page.getByRole('button',{name:'強調を解除'});
+ const shift=page.locator('#schedule td.employee-slot').first();
+ async function change(end){
+  await shift.locator('button').click();
+  await page.locator('#editor input[type=time]').last().fill(end);
+  page.once('dialog',dialog=>dialog.accept());
+  await page.locator('#editor').getByRole('button',{name:'保存',exact:true}).click();
+ }
+ const getWeek=()=>page.evaluate(key=>{
+  const root=JSON.parse(localStorage.getItem(key)),store=root.stores.find(s=>s.id===root.activeStoreId);
+  return store.weeks[store.current];
+ },STORAGE_KEY);
+ await expect(clear).toBeHidden();
+ await change('08:00');
+ await expect(shift).toHaveClass(/post-confirm-change/);
+ await expect(shift.locator('button')).toHaveAccessibleName(/変更あり/);
+ await expect(clear).toBeVisible();
+ for(const width of [390,834,1180]){
+  await page.setViewportSize({width,height:820});
+  await expect(clear).toBeVisible();
+  const aligned=await page.evaluate(()=>{
+   const header=document.querySelector('.paper-header').getBoundingClientRect();
+   const control=document.querySelector('#clear-highlight').getBoundingClientRect();
+   const period=document.querySelector('#paper-period').getBoundingClientRect();
+   const overlap=control.left<period.right&&control.right>period.left&&control.top<period.bottom&&control.bottom>period.top;
+   return !overlap&&control.height>=44&&control.left>=header.left-1&&control.right<=header.right+1&&period.right<=header.right+1;
+  });
+  expect(aligned).toBe(true);
+ }
+ const before=await getWeek();
+ page.once('dialog',dialog=>dialog.dismiss());
+ await clear.click();
+ await expect(shift).toHaveClass(/post-confirm-change/);
+ page.once('dialog',dialog=>dialog.accept());
+ await clear.click();
+ await expect(clear).toBeHidden();
+ await expect(shift).not.toHaveClass(/post-confirm-change/);
+ await expect(page.locator('#week-confirm-status')).toHaveText('確定済み');
+ const after=await getWeek();
+ expect(after.days).toEqual(before.days);
+ expect(after.confirmation).toEqual(before.confirmation);
+ await page.reload();
+ await expect(shift).not.toHaveClass(/post-confirm-change/);
+ await change('09:00');
+ await expect(shift).toHaveClass(/post-confirm-change/);
+ await expect(clear).toBeVisible();
+ await page.evaluate(()=>document.body.classList.add('print-layout'));
+ await expect(clear).toBeHidden();
+ await page.evaluate(()=>document.body.classList.remove('print-layout'));
+ await page.locator('#preview').click();
+ await expect(page.frameLocator('.preview-sheet').locator('#clear-highlight')).toHaveCount(0);
+});
+
 test('確定済み表記は編集時だけ店名右横に表示する',async({page})=>{
  await openApp(page);
  const status=page.locator('#week-confirm-status');

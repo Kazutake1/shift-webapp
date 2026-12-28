@@ -4,6 +4,7 @@ import {createStateManager} from '../state-manager.js';
 import {projectScheduleRoot} from '../schedule-sync.js';
 import {fixture,week} from './employee-view-fixture.mjs';
 import {createEmployeeViewBridge} from '../employee-view-bridge.js';
+import {makeParts,reconstructDays} from './employee-view-grid-schema.fixture.mjs';
 const owner='test-owner-only',now=()=>new Date('2026-12-27T12:00:00Z'),mappings=[{owner,sourceStore:'src-a',viewerStore:'demo-a'}];
 const sleep=()=>new Promise(r=>setTimeout(r,5));
 function harness({mode='ok',enabled=true}={}){
@@ -26,7 +27,7 @@ function harness({mode='ok',enabled=true}={}){
  manager=createStateManager({storage,onSaved:(r,{sync})=>{if(sync)cloud.queueSave(r)}});
  cloud=createCloudSync({storage,fetchImpl,getRoot:()=>manager.getRoot(),replaceRoot:r=>manager.replaceRoot(r,{edit:false,notifySaved:false}),onAcceptedSchedule:e=>bridge.onAcceptedSchedule?.(e),onStatus:()=>bridge?.onStatus()});
  let fail=false;
- bridge=createEmployeeViewBridge({config:{enabled,mode:'fixture',owner,mappings},cloud,storage,now,schedule:fn=>queue.push(fn),adapter:{mode:'fixture',publish:async j=>{if(fail)throw Error('viewer offline');jobs.push(j)},cleanup:async store=>{clean.push(store);return {cleaned:0,pending:0}}},report:(...args)=>reports.push(args)});
+ bridge=createEmployeeViewBridge({config:{enabled,mode:'fixture',owner,mappings},cloud,storage,now,schedule:fn=>queue.push(fn),adapter:{mode:'fixture',publish:async j=>{if(fail)throw Error('viewer offline');const parts=makeParts(j);if(j.visible)assert.deepEqual(reconstructDays(parts,j.revision),j.days);else assert.deepEqual(parts,[]);jobs.push(j)},cleanup:async store=>{clean.push(store);return {cleaned:0,pending:0}}},report:(...args)=>reports.push(args)});
  const drain=async()=>{for(let i=0;i<100;i++){await sleep();while(queue.length)await queue.shift()();if(!cloud.getStatus().pendingSaves&&!queue.length)return;}throw Error('stalled')};
  const edit=(end=510)=>manager.persistChange(()=>{manager.getState().weeks[week].days[0].shifts[0][0].end=end});
  return {cloud,manager,bridge,mem,jobs,clean,reports,drain,edit,setMode:m=>mode=m,setFail:f=>fail=f};

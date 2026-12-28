@@ -644,3 +644,6 @@ body.print-layout #week-confirm-status{display:none!important}
 #birthday-notices.birthday-popup .birthday-notice button{min-height:40px}
 #birthday-notices.birthday-popup .birthday-popup-actions{display:flex;justify-content:flex-end;margin-top:16px}
 @media(max-width:600px){#birthday-notices.birthday-popup{padding:18px}#birthday-notices.birthday-popup .birthday-notice{align-items:stretch;flex-direction:column}#birthday-notices.birthday-popup .birthday-notice button{align-self:flex-end}}
+
+.employee-view-store-info{overflow-wrap:anywhere;margin-top:12px}
+.employee-view-store-info p{margin:6px 0}

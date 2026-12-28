@@ -421,6 +421,17 @@ function openEmployeeView(){
  const body=openDialog('従業員閲覧');
  body.append(el('p',{role:'status'},'連携：OFF'));
  hint(body,'店舗の公開設定が未完了のため、シフトは送信されません。');
+ const result=el('div',{id:'employee-view-store-info',class:'employee-view-store-info','aria-live':'polite'});
+ result.hidden=true;
+ const check=button('店舗IDを確認',()=>{
+  if(!result.hidden){result.hidden=true;result.replaceChildren();check.setAttribute('aria-expanded','false');return;}
+  const selected=stateManager.getState();
+  result.replaceChildren(el('p',{},`店舗名：${selected.store}`),el('p',{},`店舗ID：${selected.id}`));
+  result.hidden=false;check.setAttribute('aria-expanded','true');
+ });
+ check.setAttribute('aria-controls',result.id);check.setAttribute('aria-expanded','false');
+ $('#editor').addEventListener('close',()=>{result.hidden=true;result.replaceChildren();check.setAttribute('aria-expanded','false');},{once:true});
+ body.append(check,result);
 }
 $('#employee-view').onclick=openEmployeeView;
 

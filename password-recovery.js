@@ -15,12 +15,20 @@ export async function requestPasswordReset(email,fetchImpl=globalThis.fetch){
  return true;
 }
 
-// Only a recovery URL opens this screen; never use a saved application session.
+// Authentication URL fragments, including malformed ones, must never boot the normal app.
+const AUTH_URL_KEYS=['type','access_token','refresh_token','token_type','expires_at','expires_in','error','error_code','error_description','provider_token','provider_refresh_token','code'];
+const hasAuthParams=params=>AUTH_URL_KEYS.some(key=>params.has(key));
 export function recoveryFromHash(hash){
  const params=new URLSearchParams(hash.replace(/^#/,''));
- if(params.get('type')!=='recovery'&&!params.has('error_code')&&!params.has('error_description')&&!params.has('access_token'))return null;
+ if(!hasAuthParams(params))return null;
  const token=params.get('access_token');
- return {token:params.get('type')==='recovery'&&!params.has('error')&&!params.has('error_code')&&token?token:null};
+ return {token:params.getAll('type').length===1&&params.get('type')==='recovery'&&params.getAll('access_token').length===1&&!params.has('error')&&!params.has('error_code')&&!params.has('error_description')&&token?token:null};
+}
+export function recoveryFromLocation(hash,search=''){
+ // This app uses only the implicit flow. Reject authentication query parameters,
+ // including a PKCE code or an accidentally disclosed URL query token.
+ if(hasAuthParams(new URLSearchParams(search)))return {token:null};
+ return recoveryFromHash(hash);
 }
 
 export async function verifyRecovery(token,fetchImpl=globalThis.fetch){
@@ -70,9 +78,9 @@ export async function showPasswordRecovery(recovery){
  actions.append(back);
  dialog.append(title,status,actions);dialog.addEventListener('cancel',event=>{event.preventDefault();});
  dialog.showModal();
- if(window.top!==window.self){status.textContent='別の画面からは再設定できません。メールのリンクをSafariなどで開いてください。';return;}
  let token=recovery.token;
  recovery.token=null;
+ if(window.top!==window.self){token=null;status.textContent='別の画面からは再設定できません。メールのリンクをSafariなどで開いてください。';return;}
  window.addEventListener('pagehide',()=>{token=null;for(const input of dialog.querySelectorAll('input[type=password]'))input.value='';},{once:true});
  window.addEventListener('pageshow',event=>{if(event.persisted)location.reload();});
  let user;

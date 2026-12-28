@@ -622,6 +622,9 @@ body.print-layout #schedule .post-confirm-change{background:transparent!importan
 .paper-store-heading{display:inline-flex;align-items:baseline;gap:8px;min-width:0}
 #week-confirm-status{font-size:11px;font-weight:500;line-height:1.2;color:#64748b;white-space:nowrap}
 #week-confirm-status[hidden]{display:none!important}
+/* A secondary action appears only inside the editor for the selected changed cell. */
+.cell-highlight-action{display:flex;justify-content:flex-end;margin:0 0 12px}
+.cell-highlight-action button{min-height:44px;font-size:14px}
 body.print-layout .paper-store-heading{display:contents}
 body.print-layout #week-confirm-status{display:none!important}
 @media print{#week-confirm-status{display:none!important}.paper-store-heading{display:contents}}

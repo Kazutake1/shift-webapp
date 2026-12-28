@@ -45,3 +45,36 @@ test('Service Workerのキャッシュ・更新・controllerchange・オフラ�
  expect(controller).toMatch(/\/sw\.js(?:\?.*)?$/);
  await context.setOffline(false);
 });
+
+test('模擬v191のキャッシュ更新後は再設定リンクを通常起動せず処理する',async({page})=>{
+ const calls=[];
+ await page.route('https://wpyhkewwzsdcstypcbmq.supabase.co/**',async route=>{
+  calls.push([new URL(route.request().url()).pathname,route.request().method()]);
+  await route.fulfill({status:401,contentType:'application/json',body:'{}'});
+ });
+ // Test installs a synthetic legacy worker under the real app scope.
+ // This reproduces the old navigation/cache rule, not the entire old app.
+ await page.goto('/tests/sw-harness.html');
+ await page.evaluate(()=>navigator.serviceWorker.register('/sw-legacy-recovery.fixture.js',{scope:'/',updateViaCache:'none'}));
+ await page.waitForFunction(()=>navigator.serviceWorker.controller?.scriptURL.endsWith('/sw-legacy-recovery.fixture.js'));
+ await page.evaluate(()=>{
+  localStorage.setItem('shift-ipad-stores-v2','synthetic-legacy-data');
+  localStorage.setItem('shift-supabase-session-v1','synthetic-legacy-session');
+ });
+ const hash='#type=recovery&access_token=synthetic-old-link';
+ await page.goto('/'+hash);
+ await expect(page.locator('#legacy-shell')).toBeVisible();
+ await page.waitForFunction(()=>window.legacyReady===true);
+ // The old shell cannot interpret a recovery link. The fragment is still present.
+ expect(new URL(page.url()).hash).toBe(hash);
+ expect(calls).toHaveLength(0);
+ // Equivalent to the old app's register/update call; the fixture reloads on controllerchange.
+ await page.evaluate(()=>{void navigator.serviceWorker.register('/sw.js',{scope:'/',updateViaCache:'none'});});
+ await expect(page.getByRole('status')).toContainText('期限切れ',{timeout:20000});
+ await expect(page.locator('#legacy-shell')).toHaveCount(0);
+ await expect(page.locator('#schedule')).toHaveCount(0);
+ expect(new URL(page.url()).hash).toBe('');
+ expect(calls).toEqual([['/auth/v1/user','GET']]);
+ expect(await page.evaluate(()=>[localStorage.getItem('shift-ipad-stores-v2'),localStorage.getItem('shift-supabase-session-v1')])).toEqual(['synthetic-legacy-data','synthetic-legacy-session']);
+ expect(await page.evaluate(async()=>await caches.keys())).not.toContain('shift-ipad-step1-shell-v191');
+});

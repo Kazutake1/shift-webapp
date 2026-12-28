@@ -15,7 +15,7 @@ import {
   employeeShiftName,employeeShiftConflicts,employeeAvailableOn,employeeRetiredBy,copyPreviousWeekEmployeeShifts,fixedSetting,fixedTextAt,timedTextLabel,bands
 } from '../model.js';
 import {migrate,newStore,validateRoot,backupText,parseBackup,parseBackupInfo,mergeStoreBackup,MAX_BACKUP_PLAIN_BYTES,STORAGE_WARNING_BYTES,utf8Bytes} from '../stores.js';
-import {confirmationDate,localToday,hasDueUnconfirmedWeeks,prepareWeekFinalizations,changedSinceConfirmation} from '../week-finalization.js';
+import {confirmationDate,localToday,hasDueUnconfirmedWeeks,prepareWeekFinalizations,changedSinceConfirmation,highlightedWeekChanges,clearCellHighlight} from '../week-finalization.js';
 import {createStateManager} from '../state-manager.js';
 import {birthdayNotices,japanToday} from '../birthdays.js';
 import {birthdayGiftChecklist} from '../birthdays.js';
@@ -1264,7 +1264,12 @@ test('CIはBrotli脆弱性修正済みNode.js 24.22.1と固定したPlaywright 1
   assert.doesNotMatch(workflow,/@playwright\/test@1\.55\.0/);
  }
  assert.equal(pkg.devDependencies?.['@playwright/test'],'1.63.0');
- assert.equal(pkg.devDependencies?.eslint,'10.12.0');
+ assert.equal(pkg.devDependencies?.eslint,'10.17.0');
+ const lock=JSON.parse(readFileSync(new URL('../package-lock.json',import.meta.url),'utf8'));
+ assert.equal(lock.packages['node_modules/eslint'].version,'10.17.0');
+ assert.equal(lock.packages['node_modules/cross-spawn'].version,'7.1.2');
+ assert.equal(lock.packages['node_modules/minimatch'].version,'11.0.28');
+ for(const name of ['eslint','cross-spawn','minimatch'])assert.equal(lock.packages['node_modules/'+name].dev,true);
  assert.match(regression,/npm ci --ignore-scripts/);
  assert.match(publish,/npm ci --ignore-scripts/);
 });
@@ -1587,6 +1592,266 @@ test('別タブのlocalStorage全消去は保存を停止し、他の保存領�
  assert.equal(storage.getItem('shift-ipad-stores-v2'),null);
 });
 
+function passwordChangeFixture({owner='manager-test',signedIn=true,unsynced=false,admin=true,resultStatus=200,resultCode='',networkError=false}={}){
+ const values=new Map(),calls=[];
+ const current={access_token:'fictional-access',refresh_token:'fictional-refresh',expires_at:Math.floor(Date.now()/1000)+3600,user:{id:'manager-test',email:'manager@test.invalid'}};
+ if(signedIn)values.set('shift-supabase-session-v1',JSON.stringify(current));
+ values.set('shift-supabase-owner-v1',owner);
+ values.set('shift-supabase-sync-v1',JSON.stringify({userId:'manager-test',revision:3,unsynced}));
+ values.set('shift-ipad-stores-v2','fictional-stored-shifts');
+ const storage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)};
+ const fetchImpl=async(url,options)=>{
+  const path=new URL(url).pathname;calls.push({path,options});
+  if(path==='/rest/v1/shift_app_admins')return {ok:true,status:200,text:async()=>JSON.stringify(admin?[{user_id:'manager-test'}]:[])};
+  assert.equal(path,'/auth/v1/user');
+  if(networkError)throw Error('network');
+  return {ok:resultStatus===200,status:resultStatus,text:async()=>JSON.stringify(resultStatus===200?current.user:{code:resultCode,message:'PRIVATE_TEST_VALUE'})};
+ };
+ return {storage,values,calls,fetchImpl,current};
+}
+
+test('ログイン済み管理者のパスワード変更は本人の認証のみを更新し、保存データを不変にする',async()=>{
+ const {createCloudSync}=await import('../cloud-sync.js');
+ const f=passwordChangeFixture(),before=[...f.values];
+ const cloud=createCloudSync({...f,getRoot:()=>{throw Error('シフトを読んではいけない');},replaceRoot:()=>{throw Error('シフトを変更してはいけない');}});
+ assert.equal(await cloud.changePassword('fictional-new-password'),true);
+ assert.deepEqual([...f.values],before);
+ assert.equal(cloud.getStatus().signedIn,true);
+ assert.equal(cloud.getStatus().revision,3);
+ assert.deepEqual(f.calls.map(c=>c.path),['/rest/v1/shift_app_admins','/auth/v1/user']);
+ assert.equal(f.calls[1].options.method,'PUT');
+ assert.equal(f.calls[1].options.headers.Authorization,'Bearer fictional-access');
+ assert.deepEqual(JSON.parse(f.calls[1].options.body),{password:'fictional-new-password'});
+});
+test('未ログイン・非管理者・別所有者・未同期・短いパスワードでは変更要求を送信しない',async()=>{
+ const {createCloudSync}=await import('../cloud-sync.js');
+ for(const [opts,pattern] of [[{signedIn:false},/ログイン済み/],[{admin:false},/管理者/],[{owner:'different'},/ログイン済み/],[{unsynced:true},/同期が完了/]]){
+  const f=passwordChangeFixture(opts);
+  const client=createCloudSync(f);
+  await assert.rejects(()=>client.changePassword('fictional-password'),pattern);
+  assert.equal(f.calls.some(c=>c.path==='/auth/v1/user'),false);
+ }
+ const f=passwordChangeFixture(),client=createCloudSync(f);
+ await assert.rejects(()=>client.changePassword('short'),/8文字/);
+ assert.equal(f.calls.length,0);
+});
+test('サーバーの追加認証や拒否を弱めず、失敗・通信断でも現行セッションとシフトを維持する',async()=>{
+ const {createCloudSync}=await import('../cloud-sync.js');
+ for(const [opts,pattern] of [[{resultStatus:422,resultCode:'reauthentication_needed'},/追加の本人確認/],[{resultStatus:422,resultCode:'current_password_required'},/追加の本人確認/],[{resultStatus:422,resultCode:'same_password'},/異なる/],[{resultStatus:422,resultCode:'weak_password'},/より安全/],[{resultStatus:401},/ログインを確認/],[{resultStatus:429},/時間/],[{networkError:true},/変更結果を確認できません/]]){
+  const f=passwordChangeFixture(opts),before=[...f.values],client=createCloudSync(f);
+  await assert.rejects(()=>client.changePassword('fictional-password'),error=>pattern.test(error.message)&&!error.message.includes('PRIVATE_TEST_VALUE'));
+  assert.deepEqual([...f.values],before);
+  assert.equal(client.getStatus().signedIn,true);
+ }
+});
+
+function reauthFixture({remoteRevision=3,unsynced=true,refreshError={status:400,body:{error_code:'refresh_token_not_found',msg:'Invalid Refresh Token: Refresh Token Not Found'}},loginUser='manager-test'}={}){
+ const root=migrate(initialState()),user={id:'manager-test',email:'manager@test.invalid'};
+ const oldSession={access_token:'expired-access',refresh_token:'expired-refresh',expires_at:1,user};
+ const values=new Map([
+  ['shift-supabase-session-v1',JSON.stringify(oldSession)],
+  ['shift-supabase-owner-v1',user.id],
+  ['shift-supabase-sync-v1',JSON.stringify({userId:user.id,revision:3,unsynced})],
+  ['shift-ipad-stores-v2',JSON.stringify(root)]
+ ]);
+ const calls=[],statuses=[],replacements=[];
+ const storage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)};
+ const response=(body,status=200)=>({ok:status>=200&&status<300,status,text:async()=>JSON.stringify(body)});
+ const fetchImpl=async(url,options={})=>{
+  const u=new URL(url);calls.push({path:u.pathname,query:u.search,method:options.method||'GET',body:options.body});
+  if(u.pathname==='/auth/v1/token'){
+   if(u.searchParams.get('grant_type')==='refresh_token'){
+    if(refreshError==='network')throw Error('network');
+    return response(refreshError.body,refreshError.status);
+   }
+   return response({access_token:'fresh-access',refresh_token:'fresh-refresh',expires_at:4102444800,user:{id:loginUser,email:user.email}});
+  }
+  if(u.pathname==='/auth/v1/logout'){
+   assert.equal(u.searchParams.get('scope'),'local');
+   return response({});
+  }
+  if(u.pathname==='/rest/v1/shift_app_admins')return response([{user_id:loginUser}]);
+  if(u.pathname==='/rest/v1/shift_app_state'){
+   if(options.method==='PATCH')return response([{revision:4}]);
+   if(u.searchParams.get('select')==='revision')return response([{revision:remoteRevision}]);
+  }
+  throw Error('Unexpected cloud request: '+u.pathname);
+ };
+ return {root,oldSession,values,calls,statuses,replacements,storage,fetchImpl,getRoot:()=>root,replaceRoot:value=>{replacements.push(value);return true;},onStatus:message=>statuses.push(message)};
+}
+
+test('無効な更新トークンでは端末データを保持し、同じアカウント再ログインで未同期分を再開する',async()=>{
+ const {createCloudSync}=await import('../cloud-sync.js');
+ const f=reauthFixture(),before=f.values.get('shift-ipad-stores-v2'),cloud=createCloudSync(f);
+ assert.equal(await cloud.initialize(),false);
+ assert.equal(cloud.getStatus().reauthRequired,true);
+ assert.equal(cloud.getStatus().enabled,false);
+ assert.equal(cloud.getStatus().unsynced,true);
+ assert.match(f.statuses.at(-1),/再ログイン/);
+ assert.equal(f.values.get('shift-supabase-session-v1'),JSON.stringify(f.oldSession));
+ assert.equal(f.values.get('shift-ipad-stores-v2'),before);
+ await cloud.checkForRemoteUpdate({force:true});
+ cloud.queueSave(f.root);
+ assert.equal(f.calls.length,1,'無効トークンを繰り返し使用しない');
+ assert.equal(await cloud.signIn('manager@test.invalid','fictional-password'),true);
+ assert.equal(cloud.getStatus().reauthRequired,false);
+ assert.equal(cloud.getStatus().unsynced,false);
+ assert.equal(cloud.getStatus().revision,4);
+ assert.equal(f.replacements.length,0);
+ assert.equal(f.values.get('shift-ipad-stores-v2'),before);
+ assert.ok(!f.calls.some(c=>c.path==='/auth/v1/logout'));
+ assert.equal(f.calls.filter(c=>c.method==='PATCH').length,1);
+});
+
+test('認証切れの間に別端末が更新した場合は再ログインで競合を検出し上書きしない',async()=>{
+ const {createCloudSync}=await import('../cloud-sync.js');
+ const f=reauthFixture({remoteRevision:4}),cloud=createCloudSync(f);
+ const before=f.values.get('shift-ipad-stores-v2');
+ await cloud.initialize();
+ assert.equal(await cloud.signIn('manager@test.invalid','fictional-password'),true);
+ assert.equal(cloud.getStatus().conflicted,true);
+ assert.equal(cloud.getStatus().unsynced,true);
+ assert.equal(f.calls.filter(c=>c.method==='PATCH').length,0);
+ assert.equal(f.replacements.length,0);
+ assert.equal(f.values.get('shift-ipad-stores-v2'),before);
+});
+
+test('一時的な通信障害・429・5xxは認証切れ扱いにせず既存セッションを保持する',async()=>{
+ const {createCloudSync}=await import('../cloud-sync.js');
+ for(const refreshError of ['network',{status:429,body:{msg:'Too many requests'}},{status:503,body:{msg:'Service unavailable'}}]){
+  const f=reauthFixture({refreshError}),cloud=createCloudSync(f),before=[...f.values];
+  assert.equal(await cloud.initialize(),false);
+  assert.equal(cloud.getStatus().reauthRequired,false);
+  assert.deepEqual([...f.values],before);
+ }
+});
+
+test('再ログイン時の別アカウント拒否も当該セッションだけをログアウトする',async()=>{
+ const {createCloudSync}=await import('../cloud-sync.js');
+ const f=reauthFixture({loginUser:'other-manager'}),cloud=createCloudSync(f),before=[...f.values];
+ await cloud.initialize();
+ await assert.rejects(()=>cloud.signIn('other@test.invalid','fictional-password'),/別の管理者アカウント/);
+ assert.equal(cloud.getStatus().reauthRequired,true);
+ assert.deepEqual([...f.values],before);
+ assert.equal(f.calls.filter(c=>c.path==='/auth/v1/logout'&&c.query==='?scope=local').length,1);
+ assert.equal(f.calls.some(c=>c.path==='/rest/v1/shift_app_state'),false);
+});
+
+test('通常ログアウトはサーバーの当該セッションのみを解除し端末データを残す',async()=>{
+ const {createCloudSync}=await import('../cloud-sync.js');
+ const f=reauthFixture(),cloud=createCloudSync(f),before=f.values.get('shift-ipad-stores-v2');
+ assert.equal(await cloud.signOut(),true);
+ assert.equal(f.calls.length,1);
+ assert.equal(f.calls[0].query,'?scope=local');
+ assert.equal(f.values.get('shift-supabase-session-v1'),undefined);
+ assert.equal(f.values.get('shift-ipad-stores-v2'),before);
+ assert.equal(f.values.get('shift-supabase-owner-v1'),'manager-test');
+});
+
+
+test('個別強調解除は選択セルだけ変更し、確定状態・他セルの強調・従来の解除状態を維持する',()=>{
+ const root=migrate(),store=root.stores[0],week=store.weeks[store.current];
+ prepareWeekFinalizations(root,structuredClone(root),{today:'2026-10-15',at:'2026-10-15T00:00:00Z'});
+ const confirmed=structuredClone(week.confirmation),originalShift=structuredClone(week.days[0].shifts[0][0]);
+ const first={day:0,kind:'shift',row:0,band:0},empty={day:0,kind:'shift',row:1,band:0},extra={day:1,kind:'extra',band:1};
+ assert.equal(clearCellHighlight(week,first),false);
+ week.days[0].shifts[0][0].end=480;
+ week.days[0].shifts[1][0]=null;
+ week.days[1].extras[1]={type:'task',text:'架空作業'};
+ const edited=structuredClone(week.days);
+ assert.equal(highlightedWeekChanges(week).length,3);
+ assert.equal(clearCellHighlight(week,first),true);
+ assert.deepEqual(highlightedWeekChanges(week),[empty,extra]);
+ assert.equal(clearCellHighlight(week,first),false);
+ assert.equal(clearCellHighlight(week,{day:7,kind:'shift',row:0,band:0}),false);
+ assert.equal(clearCellHighlight(week,empty),true);
+ assert.deepEqual(highlightedWeekChanges(week),[extra]);
+ assert.equal(clearCellHighlight(week,extra),true);
+ assert.deepEqual(week.confirmation,confirmed);
+ assert.deepEqual(week.days,edited);
+ assert.equal(changedSinceConfirmation(week).length,3);
+ assert.deepEqual(highlightedWeekChanges(week),[]);
+ assert.equal(week.highlightAcknowledgement.cells.length,3);
+ // A later return to the original confirmed value is a new change; clearing
+ // it removes just that override and leaves the other acknowledgements intact.
+ week.days[0].shifts[0][0]=originalShift;
+ week.days[1].extras[1]=null;
+ assert.deepEqual(highlightedWeekChanges(week),[first,extra]);
+ assert.equal(clearCellHighlight(week,first),true);
+ assert.deepEqual(highlightedWeekChanges(week),[extra]);
+ assert.equal(week.highlightAcknowledgement.cells.length,2);
+ assert.equal(clearCellHighlight(week,extra),true);
+ assert.equal(week.highlightAcknowledgement.cells.length,1);
+ week.days[2].shifts[0][0].end=480;
+ assert.deepEqual(highlightedWeekChanges(week),[{day:2,kind:'shift',row:0,band:0}]);
+ assert.deepEqual(week.confirmation,confirmed);
+});
+
+test('強調解除の状態は店舗・週別のバックアップに保持し、クラウド送信対象を増やさない',async()=>{
+ const {projectScheduleRoot,mergeScheduleRoot}=await import('../schedule-sync.js');
+ const root=migrate(),store=root.stores[0],week=store.weeks[store.current];
+ const other=structuredClone(store);other.id='other';root.stores.push(other);
+ const next=addDays(store.current,7);ensureWeek(store,next);
+ prepareWeekFinalizations(root,structuredClone(root),{today:'2026-10-15',at:'2026-10-15T00:00:00Z'});
+ for(const item of [week,store.weeks[next],other.weeks[other.current]])item.days[0].shifts[0][0].end=480;
+ const priorPayload=projectScheduleRoot(root);
+ assert.equal(clearCellHighlight(week,{day:0,kind:'shift',row:0,band:0}),true);
+ assert.equal(highlightedWeekChanges(store.weeks[next]).length,1);
+ assert.equal(highlightedWeekChanges(other.weeks[other.current]).length,1);
+ assert.deepEqual(projectScheduleRoot(root),priorPayload);
+ const backup=parseBackup(backupText(root)),restored=backup.stores[0].weeks[store.current];
+ assert.deepEqual(restored.highlightAcknowledgement,week.highlightAcknowledgement);
+ assert.deepEqual(highlightedWeekChanges(restored),[]);
+ const merged=mergeScheduleRoot(priorPayload,root);
+ assert.deepEqual(highlightedWeekChanges(merged.stores[0].weeks[store.current]),[]);
+ const remote=structuredClone(priorPayload);remote.stores[0].weeks[store.current].days[0].shifts[0][0].end=510;
+ const changed=mergeScheduleRoot(remote,root);
+ assert.deepEqual(highlightedWeekChanges(changed.stores[0].weeks[store.current]),[{day:0,kind:'shift',row:0,band:0}]);
+ const otherConfirmation=structuredClone(remote);
+ otherConfirmation.stores[0].weeks[store.current].confirmation.confirmedAt='2026-10-16T00:00:00Z';
+ assert.equal(Object.hasOwn(mergeScheduleRoot(otherConfirmation,root).stores[0].weeks[store.current],'highlightAcknowledgement'),false);
+});
+
+test('強調解除は端末の保存失敗時に元の色分けを維持し、正常時にもクラウド保存を起動しない',()=>{
+ const root=migrate(),store=root.stores[0],week=store.weeks[store.current];
+ prepareWeekFinalizations(root,structuredClone(root),{today:'2026-10-15',at:'2026-10-15T00:00:00Z'});
+ week.days[0].shifts[0][0].end=480;
+ const memory=new Map([['shift-ipad-stores-v2',JSON.stringify(root)]]);
+ let fail=true;const saved=[];
+ const manager=createStateManager({storage:{getItem:k=>memory.get(k)??null,setItem:(k,v)=>{if(fail)throw Error('quota');memory.set(k,v);}},onSaved:(_,options)=>saved.push(options),onBeforeSave:(candidate,previous)=>prepareWeekFinalizations(candidate,previous,{today:'2026-10-15'})});
+ const current=()=>manager.getState().weeks[manager.getState().current];
+ const before=JSON.stringify(manager.getRoot());
+ assert.equal(manager.persistChange(()=>clearCellHighlight(current(),{day:0,kind:'shift',row:0,band:0}),true,false),false);
+ assert.equal(JSON.stringify(manager.getRoot()),before);
+ assert.equal(highlightedWeekChanges(current()).length,1);
+ assert.equal(saved.length,0);
+ fail=false;
+ assert.equal(manager.persistChange(()=>clearCellHighlight(current(),{day:0,kind:'shift',row:0,band:0}),true,false),true);
+ assert.deepEqual(highlightedWeekChanges(current()),[]);
+ assert.deepEqual(saved,[{edit:true,sync:false}]);
+ assert.equal(manager.undoLast().ok,true);
+ assert.equal(highlightedWeekChanges(current()).length,1);
+ assert.deepEqual(current().confirmation,week.confirmation);
+});
+
+test('不正な強調解除データはバックアップ検証で拒否する',()=>{
+ const root=migrate(),store=root.stores[0],week=store.weeks[store.current];
+ prepareWeekFinalizations(root,structuredClone(root),{today:'2026-10-15',at:'2026-10-15T00:00:00Z'});
+ week.days[0].shifts[0][0].end=480;clearCellHighlight(week,{day:0,kind:'shift',row:0,band:0});
+ const valid=structuredClone(week.highlightAcknowledgement);
+ for(const broken of [
+  {...valid,confirmedAt:'2026-10-16T00:00:00Z'},
+  {...valid,cells:[...valid.cells,...valid.cells]},
+  {...valid,cells:[{...valid.cells[0],day:7}]},
+  {...valid,cells:[{...valid.cells[0],value:{...valid.cells[0].value,end:0}}]}
+ ]){
+  week.highlightAcknowledgement=broken;
+  assert.throws(()=>validateRoot(root));
+ }
+ week.highlightAcknowledgement=valid;
+ assert.doesNotThrow(()=>validateRoot(root));
+});
+
 test('再設定メール要求は既存アカウントのメールと固定コールバックだけ送信する',async()=>{
  const {requestPasswordReset}=await import('../password-recovery.js');
  const calls=[];
@@ -1603,12 +1868,20 @@ test('再設定メール要求は既存アカウントのメールと固定コ�
 });
 
 test('再設定リンク以外のセッション・エラー・通常のアプリハッシュを区別する',async()=>{
- const {recoveryFromHash}=await import('../password-recovery.js');
+ const {recoveryFromHash,recoveryFromLocation}=await import('../password-recovery.js');
  assert.equal(recoveryFromHash('#settings'),null);
  assert.deepEqual(recoveryFromHash('#type=recovery&access_token=fake'),{token:'fake'});
  assert.deepEqual(recoveryFromHash('#type=signup&access_token=fake'),{token:null});
  assert.deepEqual(recoveryFromHash('#type=recovery&access_token=fake&error_code=otp_expired'),{token:null});
  assert.deepEqual(recoveryFromHash('#type=recovery'),{token:null});
+ assert.deepEqual(recoveryFromHash('#refresh_token=fake'),{token:null});
+ assert.deepEqual(recoveryFromHash('#error=access_denied'),{token:null});
+ assert.deepEqual(recoveryFromHash('#type=recovery&access_token=fake&access_token=fake2'),{token:null});
+ assert.deepEqual(recoveryFromHash('#type=recovery&type=signup&access_token=fake'),{token:null});
+ assert.deepEqual(recoveryFromHash('#type=recovery&access_token=fake&error_description=expired'),{token:null});
+ assert.deepEqual(recoveryFromLocation('#type=recovery&access_token=fake','?code=unexpected'),{token:null});
+ assert.deepEqual(recoveryFromLocation('','?access_token=unexpected'),{token:null});
+ assert.equal(recoveryFromLocation('#settings','?cache=1'),null);
 });
 
 test('再設定は管理者の有効なトークンを確認し、シフト同期や保存を実行しない',async()=>{

@@ -122,6 +122,92 @@ test('確定後に編集したシフト枠だけ色分けし、履歴ボタン�
  expect(state).toEqual({version:2,snapshot:true,history:false});
 });
 
+test('黄色のセル単位で強調を解除し、他セル・勤務内容・再編集・印刷を維持する',async({page})=>{
+ await openApp(page);
+ const clear=page.getByRole('button',{name:'このセルの強調を解除'});
+ const shift=page.locator('#schedule td.employee-slot').first();
+ const another=page.locator('#schedule td.employee-slot').nth(5);
+ async function change(cell,end){
+  await cell.locator('button').click();
+  await page.locator('#editor input[type=time]').last().fill(end);
+  page.once('dialog',dialog=>dialog.accept());
+  await page.locator('#editor').getByRole('button',{name:'保存',exact:true}).click();
+ }
+ const getWeek=()=>page.evaluate(key=>{
+  const root=JSON.parse(localStorage.getItem(key)),store=root.stores.find(s=>s.id===root.activeStoreId);
+  return store.weeks[store.current];
+ },STORAGE_KEY);
+ await expect(page.locator('#clear-highlight')).toHaveCount(0);
+ await shift.locator('button').click();
+ await expect(clear).toHaveCount(0);
+ await page.locator('#close').click();
+ await change(shift,'08:00');
+ await change(another,'08:00');
+ await expect(shift).toHaveClass(/post-confirm-change/);
+ await expect(another).toHaveClass(/post-confirm-change/);
+ await expect(shift.locator('button')).toHaveAccessibleName(/変更あり/);
+ await expect(clear).toHaveCount(0);
+ const before=await getWeek();
+ await shift.locator('button').click();
+ await expect(clear).toBeVisible();
+ for(const width of [390,834,1180]){
+  await page.setViewportSize({width,height:820});
+  await expect(clear).toBeVisible();
+  const aligned=await clear.evaluate(control=>{
+   const dialog=control.closest('dialog').getBoundingClientRect(),r=control.getBoundingClientRect();
+   return r.height>=44&&r.left>=dialog.left&&r.right<=dialog.right;
+  });
+  expect(aligned).toBe(true);
+ }
+ await clear.click();
+ await expect(clear).toHaveCount(0);
+ await expect(page.locator('#editor')).toBeVisible();
+ await expect(shift).not.toHaveClass(/post-confirm-change/);
+ await expect(another).toHaveClass(/post-confirm-change/);
+ await expect(page.locator('#week-confirm-status')).toHaveText('確定済み');
+ const after=await getWeek();
+ expect(after.days).toEqual(before.days);
+ expect(after.confirmation).toEqual(before.confirmation);
+ await page.locator('#close').click();
+ await page.reload();
+ await expect(shift).not.toHaveClass(/post-confirm-change/);
+ await expect(another).toHaveClass(/post-confirm-change/);
+ await change(shift,'09:00');
+ await expect(shift).toHaveClass(/post-confirm-change/);
+ // Deleting a confirmed shift also highlights its empty cell, which can be
+ // acknowledged in the existing employee selection dialog.
+ await another.locator('button').click();
+ page.once('dialog',dialog=>dialog.accept());
+ await page.locator('#editor').getByRole('button',{name:'削除',exact:true}).click();
+ await expect(another).toHaveClass(/post-confirm-change/);
+ await another.locator('button').click();
+ await expect(clear).toBeVisible();await clear.click();
+ await expect(another).not.toHaveClass(/post-confirm-change/);
+ await expect(shift).toHaveClass(/post-confirm-change/);
+ await page.locator('#close').click();
+ await page.locator('#preview').click();
+ await expect(page.frameLocator('.preview-sheet').locator('#clear-highlight,.cell-highlight-action')).toHaveCount(0);
+});
+
+test('不定期作業の強調解除は対象セルの入力内容を維持する',async({page})=>{
+ await openApp(page);
+ const extra=page.locator('#schedule tr.extra').first().locator('td.slot').first();
+ await extra.locator('button').click();
+ await page.locator('#editor').getByRole('button',{name:'不定期作業',exact:true}).click();
+ await page.locator('#editor').getByPlaceholder('作業内容').fill('架空の特別作業');
+ await page.locator('#editor').getByRole('button',{name:'登録',exact:true}).click();
+ await expect(extra).toHaveClass(/post-confirm-change/);
+ const before=await extra.locator('button').innerText();
+ await extra.locator('button').click();
+ await page.getByRole('button',{name:'このセルの強調を解除'}).click();
+ await expect(extra).not.toHaveClass(/post-confirm-change/);
+ await expect(extra.locator('button')).toHaveText(before);
+ await page.locator('#close').click();
+ await page.reload();
+ await expect(extra).not.toHaveClass(/post-confirm-change/);
+ await expect(extra.locator('button')).toHaveText(before);
+});
+
 test('確定済み表記は編集時だけ店名右横に表示する',async({page})=>{
  await openApp(page);
  const status=page.locator('#week-confirm-status');
@@ -1355,6 +1441,8 @@ test('前週コピーは今週へ戻るの右側に表示する',async({page})=>
 
 test('旧クラウド全量データを読み込むと個人情報を除いたシフト表だけへ置き換える',async({page})=>{
  let legacyPayload=null,cleanedPayload=null,revision=7;
+ // Freeze away from the fixture's January 2 birthday; this test verifies cloud privacy, not birthday notices.
+ await page.clock.setFixedTime(new Date('2026-10-06T03:00:00Z'));
  await openApp(page);
  legacyPayload=await page.evaluate(key=>{
   const root=JSON.parse(localStorage.getItem(key)),store=root.stores.find(item=>item.id===root.activeStoreId);
@@ -2069,6 +2157,146 @@ test('ログアウトの端末セッション削除失敗時は画面を閉じ�
  expect(await page.evaluate(()=>localStorage.getItem('shift-supabase-session-v1')!==null)).toBe(true);
 });
 
+test('ログイン済み管理者が別端末同期を維持してパスワードを変更できる',async({page})=>{
+ const {projectScheduleRoot}=await import('../schedule-sync.js');
+ await openApp(page);
+ const existing=projectScheduleRoot(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),STORAGE_KEY));
+ const user={id:'fake-manager',email:'manager@test.invalid'};
+ let updated=0,cloudWrites=0,rejectChange=true;
+ await page.route('https://wpyhkewwzsdcstypcbmq.supabase.co/**',async route=>{
+  const req=route.request(),path=new URL(req.url()).pathname,method=req.method();
+  const reply=(body,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+  if(path==='/auth/v1/token'){
+   expect(req.postDataJSON().email).toBe(user.email);
+   return reply({user,access_token:'fake-access',refresh_token:'fake-refresh',expires_at:Math.floor(Date.now()/1000)+3600});
+  }
+  if(path==='/rest/v1/shift_app_admins')return reply([{user_id:user.id}]);
+  if(path==='/rest/v1/shift_app_state'){
+   if(method!=='GET')cloudWrites++;
+   return reply([{revision:3,payload:existing}]);
+  }
+  if(path==='/auth/v1/user'&&method==='PUT'){
+   expect(req.headers().authorization).toBe('Bearer fake-access');
+   expect(req.postDataJSON()).toEqual({password:'fictional-new-password'});
+   updated++;
+   if(rejectChange)return reply({code:'reauthentication_needed'},422);
+   return reply(user);
+  }
+  return reply({},404);
+ });
+ await page.locator('#settings').click();
+ await page.locator('#cloud-sync').click();
+ await expect(page.getByRole('button',{name:'パスワード変更'})).toHaveCount(0);
+ await page.getByLabel('メールアドレス').fill(user.email);
+ await page.getByLabel('パスワード').fill('fictional-old-password');
+ await page.getByRole('button',{name:'ログイン',exact:true}).click();
+ await expect(page.locator('#cloud-sync-status')).toContainText('rev.3');
+ const before=await page.evaluate(key=>[localStorage.getItem(key),localStorage.getItem('shift-supabase-session-v1'),localStorage.getItem('shift-supabase-sync-v1')],STORAGE_KEY);
+ await page.locator('#cloud-sync').click();
+ await page.getByRole('button',{name:'パスワード変更'}).click();
+ const password=page.getByLabel('新しいパスワード（8文字以上）'),confirmation=page.getByLabel('新しいパスワード（確認）');
+ await password.fill('fictional-new-password');await confirmation.fill('wrong-password');
+ await page.getByRole('button',{name:'変更する'}).click();
+ await expect(page.getByRole('alert')).toContainText('一致していません');
+ expect(updated).toBe(0);
+ await confirmation.fill('fictional-new-password');
+ page.once('dialog',dialog=>dialog.dismiss());
+ await page.getByRole('button',{name:'変更する'}).click();
+ expect(updated).toBe(0);
+ page.once('dialog',dialog=>dialog.accept());
+ await page.getByRole('button',{name:'変更する'}).click();
+ await expect(page.getByRole('alert')).toContainText('追加の本人確認');
+ await expect(password).toHaveValue('');
+ await expect(confirmation).toHaveValue('');
+ rejectChange=false;
+ await password.fill('fictional-new-password');await confirmation.fill('fictional-new-password');
+ page.once('dialog',dialog=>dialog.accept());
+ await page.getByRole('button',{name:'変更する'}).click();
+ await expect(page.locator('#dialog-body [role=status]')).toContainText('パスワードを変更しました');
+ expect(updated).toBe(2);
+ expect(cloudWrites).toBe(0);
+ const after=await page.evaluate(key=>[localStorage.getItem(key),localStorage.getItem('shift-supabase-session-v1'),localStorage.getItem('shift-supabase-sync-v1')],STORAGE_KEY);
+ expect(after).toEqual(before);
+ await page.getByRole('button',{name:'戻る',exact:true}).click();
+ await expect(page.locator('#dialog-body')).toContainText('ログイン中：manager@test.invalid');
+});
+
+test('無効な更新トークン後にログアウトせず再ログインして同じ端末の未同期シフトを復旧する',async({page})=>{
+ const user={id:'fake-reauth-manager',email:'manager@test.invalid'};
+ let refreshes=0,logouts=0,patches=0;
+ await page.route('https://wpyhkewwzsdcstypcbmq.supabase.co/**',async route=>{
+  const req=route.request(),url=new URL(req.url()),method=req.method();
+  const reply=(body,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+  if(url.pathname==='/auth/v1/token'){
+   if(url.searchParams.get('grant_type')==='refresh_token'){
+    refreshes++;
+    return reply({error_code:'refresh_token_not_found',msg:'Invalid Refresh Token: Refresh Token Not Found'},400);
+   }
+   expect(req.postDataJSON().email).toBe(user.email);
+   return reply({user,access_token:'fake-renewed-access',refresh_token:'fake-renewed-refresh',expires_at:Math.floor(Date.now()/1000)+3600});
+  }
+  if(url.pathname==='/auth/v1/logout'){logouts++;return reply({});}
+  if(url.pathname==='/rest/v1/shift_app_admins')return reply([{user_id:user.id}]);
+  if(url.pathname==='/rest/v1/shift_app_state'&&method==='GET'&&url.searchParams.get('select')==='revision'){
+   return reply([{revision:3}]);
+  }
+  if(url.pathname==='/rest/v1/shift_app_state'&&method==='PATCH'){
+   expect(req.headers().authorization).toBe('Bearer fake-renewed-access');
+   expect(url.searchParams.get('revision')).toBe('eq.3');
+   expect(req.postDataJSON().revision).toBe(4);
+   patches++;return reply([{revision:4}]);
+  }
+  return reply({},404);
+ });
+ await openApp(page);
+ await page.evaluate(user=>{
+  localStorage.setItem('shift-supabase-owner-v1',user.id);
+  localStorage.setItem('shift-supabase-session-v1',JSON.stringify({user,access_token:'fake-expired-access',refresh_token:'fake-expired-refresh',expires_at:1}));
+  localStorage.setItem('shift-supabase-sync-v1',JSON.stringify({userId:user.id,revision:3,unsynced:true}));
+ },user);
+ await page.reload();
+ await expect(page.locator('#cloud-sync-alert')).toContainText('再ログイン');
+ const before=await page.evaluate(key=>localStorage.getItem(key),STORAGE_KEY);
+ await page.locator('#settings').click();
+ await page.locator('#cloud-sync').click();
+ await expect(page.getByLabel('メールアドレス')).toHaveValue(user.email);
+ await expect(page.getByRole('button',{name:'クラウド同期からログアウト'})).toHaveCount(0);
+ await page.getByLabel('パスワード').fill('fictional-password');
+ await page.getByRole('button',{name:'再ログイン',exact:true}).click();
+ await expect(page.locator('#cloud-sync-status')).toContainText('rev.4');
+ expect(refreshes).toBe(1);expect(logouts).toBe(0);expect(patches).toBe(1);
+ expect(await page.evaluate(key=>localStorage.getItem(key),STORAGE_KEY)).toBe(before);
+ const meta=await page.evaluate(()=>JSON.parse(localStorage.getItem('shift-supabase-sync-v1')));
+ expect(meta.unsynced).toBe(false);
+ expect(meta.revision).toBe(4);
+});
+
+test('従業員閲覧は初期OFFで設定を開いても既存データや外部通信に影響しない',async({page})=>{
+ const external=[];
+ await page.route('**/*',route=>{
+  if(new URL(route.request().url()).origin==='http://127.0.0.1:4173')return route.continue();
+  external.push(route.request().url());return route.abort();
+ });
+ await openApp(page);
+ await page.evaluate(()=>localStorage.setItem('shift-viewer-enabled','true'));
+ const before=await page.evaluate(key=>localStorage.getItem(key),STORAGE_KEY);
+ for(const width of [390,834,1180]){
+  await page.setViewportSize({width,height:820});
+  await page.locator('#settings').click();
+  await page.locator('#employee-view').click();
+  await expect(page.locator('#dialog-title')).toHaveText('従業員閲覧');
+  await expect(page.locator('#dialog-body [role=status]')).toHaveText('連携：OFF');
+  await expect(page.locator('#dialog-body input')).toHaveCount(0);
+  expect(await page.locator('#editor').evaluate(e=>e.scrollWidth<=e.clientWidth+1)).toBe(true);
+  await page.locator('#close').click();
+  await page.locator('#settings-back').click();
+  await expect(page.locator('#schedule')).toBeVisible();
+ }
+ expect(await page.evaluate(key=>localStorage.getItem(key),STORAGE_KEY)).toBe(before);
+ expect(await page.evaluate(()=>localStorage.getItem('shift-viewer-publication-lab-v2'))).toBeNull();
+ expect(external).toEqual([]);
+});
+
 test('同期ログインから再設定メールを要求でき、失敗・成功を区別する',async({page})=>{
  let count=0;
  await page.route('https://wpyhkewwzsdcstypcbmq.supabase.co/**',async route=>{
@@ -2167,4 +2395,25 @@ test('再設定後は通常ログインに戻り、新しいパスワードで�
  await page.getByRole('button',{name:'ログイン',exact:true}).click();
  await expect(page.locator('#cloud-sync-status')).toContainText('rev.3');
  expect(cloudWrites).toBe(0);
+});
+
+test('不完全な認証URLは通常起動・認証通信を拒否してURLを消去する',async({page})=>{
+ let authCalls=0;
+ await page.route('https://wpyhkewwzsdcstypcbmq.supabase.co/**',route=>{
+  authCalls++;
+  return route.fulfill({status:401,contentType:'application/json',body:'{}'});
+ });
+ await page.addInitScript(()=>{
+  localStorage.setItem('shift-ipad-stores-v2','fictional-recovery-guard-data');
+  localStorage.setItem('shift-supabase-session-v1','fictional-recovery-guard-session');
+ });
+ for(const url of ['/#refresh_token=fake-only','/?code=fake-query','/#type=recovery&access_token=fake&access_token=fake2']){
+  await page.goto(url);
+  await expect(page.getByRole('status')).toContainText('期限切れ');
+  await expect(page.locator('#schedule')).toHaveCount(0);
+  expect(new URL(page.url()).hash).toBe('');
+  expect(new URL(page.url()).search).toBe('');
+  expect(await page.evaluate(()=>[localStorage.getItem('shift-ipad-stores-v2'),localStorage.getItem('shift-supabase-session-v1')])).toEqual(['fictional-recovery-guard-data','fictional-recovery-guard-session']);
+ }
+ expect(authCalls).toBe(0);
 });

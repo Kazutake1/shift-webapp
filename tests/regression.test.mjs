@@ -1851,3 +1851,54 @@ test('不正な強調解除データはバックアップ検証で拒否する',
  week.highlightAcknowledgement=valid;
  assert.doesNotThrow(()=>validateRoot(root));
 });
+
+test('再設定メール要求は既存アカウントのメールと固定コールバックだけ送信する',async()=>{
+ const {requestPasswordReset}=await import('../password-recovery.js');
+ const calls=[];
+ const mock=async(url,options)=>{calls.push([url,options]);return {ok:true,status:200};};
+ await requestPasswordReset('manager@test.invalid',mock);
+ assert.equal(calls.length,1);
+ const [url,options]=calls[0],parsed=new URL(url);
+ assert.equal(parsed.pathname,'/auth/v1/recover');
+ assert.equal(parsed.searchParams.get('redirect_to'),'https://kazutake1.github.io/shift-webapp/');
+ assert.deepEqual(JSON.parse(options.body),{email:'manager@test.invalid'});
+ assert.equal(options.headers.Authorization,undefined);
+ await assert.rejects(()=>requestPasswordReset('manager@test.invalid',async()=>({ok:false,status:429})),/上限/);
+ await assert.rejects(()=>requestPasswordReset('manager@test.invalid',async()=>{throw Error('SECRET');}),/通信できません/);
+});
+
+test('再設定リンク以外のセッション・エラー・通常のアプリハッシュを区別する',async()=>{
+ const {recoveryFromHash,recoveryFromLocation}=await import('../password-recovery.js');
+ assert.equal(recoveryFromHash('#settings'),null);
+ assert.deepEqual(recoveryFromHash('#type=recovery&access_token=fake'),{token:'fake'});
+ assert.deepEqual(recoveryFromHash('#type=signup&access_token=fake'),{token:null});
+ assert.deepEqual(recoveryFromHash('#type=recovery&access_token=fake&error_code=otp_expired'),{token:null});
+ assert.deepEqual(recoveryFromHash('#type=recovery'),{token:null});
+ assert.deepEqual(recoveryFromHash('#refresh_token=fake'),{token:null});
+ assert.deepEqual(recoveryFromHash('#error=access_denied'),{token:null});
+ assert.deepEqual(recoveryFromHash('#type=recovery&access_token=fake&access_token=fake2'),{token:null});
+ assert.deepEqual(recoveryFromHash('#type=recovery&type=signup&access_token=fake'),{token:null});
+ assert.deepEqual(recoveryFromHash('#type=recovery&access_token=fake&error_description=expired'),{token:null});
+ assert.deepEqual(recoveryFromLocation('#type=recovery&access_token=fake','?code=unexpected'),{token:null});
+ assert.deepEqual(recoveryFromLocation('','?access_token=unexpected'),{token:null});
+ assert.equal(recoveryFromLocation('#settings','?cache=1'),null);
+});
+
+test('再設定は管理者の有効なトークンを確認し、シフト同期や保存を実行しない',async()=>{
+ const {verifyRecovery,updateRecoveryPassword}=await import('../password-recovery.js');
+ const calls=[];
+ const mock=async(url,options)=>{
+  calls.push([url,options]);
+  const path=new URL(url).pathname;
+  return {ok:true,status:200,json:async()=>path==='/auth/v1/user'?{id:'fake-manager',email:'manager@test.invalid'}:[{user_id:'fake-manager'}]};
+ };
+ assert.equal((await verifyRecovery('fake',mock)).id,'fake-manager');
+ assert.equal(await updateRecoveryPassword('fake','fictional-password',mock),true);
+ assert.deepEqual(calls.map(([url,o])=>[new URL(url).pathname,o.method||'GET']),[['/auth/v1/user','GET'],['/rest/v1/shift_app_admins','GET'],['/auth/v1/user','PUT']]);
+ assert.deepEqual(JSON.parse(calls[2][1].body),{password:'fictional-password'});
+ assert.equal(calls[2][1].headers.Authorization,'Bearer fake');
+ await assert.rejects(()=>verifyRecovery('fake',async()=>({ok:false,status:401})),/無効/);
+ await assert.rejects(()=>verifyRecovery('fake',async url=>({ok:true,json:async()=>url.includes('/rest/')?[]:{id:'not-admin'}})),/管理者ではありません/);
+ await assert.rejects(()=>updateRecoveryPassword('fake','short',mock),/8文字/);
+ await assert.rejects(()=>updateRecoveryPassword('fake','fictional-password',async()=>({ok:false,status:400,json:async()=>({code:'same_password'})})),/異なる/);
+});

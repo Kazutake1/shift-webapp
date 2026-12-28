@@ -9,6 +9,8 @@ const publicAssets=[
   'index.html',
   'style.css',
   'app.js',
+  'entry.js',
+  'password-recovery.js',
   'print-pdf.js',
   'backup-dialog.js',
   'employee-dialog.js',

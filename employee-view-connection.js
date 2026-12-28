@@ -32,11 +32,15 @@ async function authFailure(response){
  if(['USER_DISABLED','OPERATION_NOT_ALLOWED'].includes(error?.message))return 'auth';
  return 'auth';
 }
-export async function verifyPilotPublisher({password,signal,fetchImpl=globalThis.fetch}={}){
- if(signal?.aborted)fail('cancelled');
+async function authenticatePilot({password,signal,fetchImpl=globalThis.fetch,ready=()=>true}={}){
+ if(signal?.aborted||!ready())fail('cancelled');
  if(typeof password!=='string'||password.length<8||password.length>4096)fail('input');
  // Only the authentication call needs the origin for the restricted API key.
- const request=async(url,options,referrerPolicy='no-referrer')=>{try{return await fetchImpl(url,{...options,signal,cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy});}catch{fail(signal?.aborted?'cancelled':'network');}};
+ const request=async(url,options,referrerPolicy='no-referrer')=>{
+  if(signal?.aborted||!ready())fail('cancelled');
+  let result;try{result=await fetchImpl(url,{...options,signal,cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy});}catch{fail(signal?.aborted?'cancelled':'network');}
+  if(signal?.aborted||!ready())fail('cancelled');return result;
+ };
  try{
   // Request the public Web configuration from the dedicated Firebase host.
   // Do not store it in source control, and never accept a different project.
@@ -57,7 +61,50 @@ export async function verifyPilotPublisher({password,signal,fetchImpl=globalThis
   if(member?.name!=='projects/'+project+'/databases/(default)/documents/'+path||
     fields?.active?.booleanValue!==true||fields?.role?.stringValue!=='publisher'||
     typeof fields?.validAfter?.integerValue!=='string'||!/^\d+$/.test(fields.validAfter.integerValue)||signal?.aborted)fail(signal?.aborted?'cancelled':'membership');
-  // Nothing secret is returned; the token is discarded immediately.
-  return true;
+  return {idToken,expiresIn:signedIn.expiresIn,validUntil:fields.validUntil?.timestampValue};
  }catch(error){if(error instanceof PilotConnectionError)throw error;fail(signal?.aborted?'cancelled':'network');}
+}
+
+// The existing read-only check never keeps the returned credentials.
+export async function verifyPilotPublisher(options){await authenticatePilot(options);return true;}
+const docRoot='projects/'+project+'/databases/(default)/documents';
+const allowedPath=/^stores\/pilot-01\/(?:weeksV3\/\d{4}-\d{2}-\d{2}(?:\/versions\/[1-9]\d*\/(?:parts\/[0-6]-[0-3]|checks\/[0-3]))?|publicationIndex\/\d{4}-\d{2}-\d{2}_[1-9]\d*)$/;
+function permitRequest(method,path,body){
+ if(method==='GET'&&typeof path==='string'&&allowedPath.test(path.slice(1))&&path.startsWith('/')&&body===undefined)return;
+ if(method==='POST'&&path==='/stores/pilot-01:runQuery'&&body?.structuredQuery?.from?.length===1&&body.structuredQuery.from[0].collectionId==='publicationIndex'&&body.structuredQuery.limit<=100&&body.structuredQuery.limit>=1)return;
+ if(method==='POST'&&path===':commit'&&body?.writes?.length===1){
+  const w=body.writes[0],n=w?.update?.name??w?.delete;
+  if(typeof n==='string'&&n.startsWith(docRoot+'/')&&allowedPath.test(n.slice(docRoot.length+1))&&!(w.update&&w.delete))return;
+ }
+ fail('membership');
+}
+// An authorized, application-user publisher session only; server Firestore
+// Rules still decide every operation. No Admin SDK, role writes, refresh-token
+// persistence, alternative project, or arbitrary destination.
+export async function openPilotPublisherSession({password,signal,fetchImpl=globalThis.fetch,ready=()=>false,now=()=>Date.now()}={}){
+ if(!ready())fail('membership');
+ const info=await authenticatePilot({password,signal,fetchImpl,ready});
+ const ttl=Number(info.expiresIn),deadline=info.validUntil===undefined?Infinity:Date.parse(info.validUntil);
+ if(!Number.isSafeInteger(ttl)||ttl<120||ttl>3600||Number.isNaN(deadline)||!ready()||signal?.aborted)fail('auth');
+ const expiresAt=Math.min(now()+ttl*1000,deadline);
+ if(expiresAt-now()<=60_000)fail('auth');
+ let token=info.idToken;info.idToken=null;let active=true,current=null,generation=0;
+ const pause=()=>{generation++;current?.abort();current=null;};
+ const close=()=>{active=false;token=null;pause();};
+ const available=()=>{if(!active||now()+60_000>=expiresAt){close();return false;}return true;};
+ async function request(method,path,body){
+  if(!available()||!ready())fail('cancelled');permitRequest(method,path,body);
+  if(current)fail('cancelled');
+  const c=new AbortController(),g=generation;current=c;const timer=setTimeout(()=>c.abort(),15000);
+  try{
+   const res=await fetchImpl(documentBase+path,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:c.signal,cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
+   if(g!==generation||c.signal.aborted||!available()||!ready())fail('cancelled');
+   if(res.status===401||res.status===403){close();fail('membership');}
+   let data;try{data=await res.json();}catch{fail('network');}
+   if(g!==generation||c.signal.aborted||!available()||!ready())fail('cancelled');
+   return {status:res.status,data};
+  }catch(e){if(e instanceof PilotConnectionError)throw e;fail(c.signal.aborted?'cancelled':'network');}
+  finally{clearTimeout(timer);if(current===c)current=null;}
+ }
+ return Object.freeze({request,close,pause,available});
 }

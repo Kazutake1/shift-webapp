@@ -1264,7 +1264,12 @@ test('CIはBrotli脆弱性修正済みNode.js 24.22.1と固定したPlaywright 1
   assert.doesNotMatch(workflow,/@playwright\/test@1\.55\.0/);
  }
  assert.equal(pkg.devDependencies?.['@playwright/test'],'1.63.0');
- assert.equal(pkg.devDependencies?.eslint,'10.12.0');
+ assert.equal(pkg.devDependencies?.eslint,'10.17.0');
+ const lock=JSON.parse(readFileSync(new URL('../package-lock.json',import.meta.url),'utf8'));
+ assert.equal(lock.packages['node_modules/eslint'].version,'10.17.0');
+ assert.equal(lock.packages['node_modules/cross-spawn'].version,'7.1.2');
+ assert.equal(lock.packages['node_modules/minimatch'].version,'11.0.28');
+ for(const name of ['eslint','cross-spawn','minimatch'])assert.equal(lock.packages['node_modules/'+name].dev,true);
  assert.match(regression,/npm ci --ignore-scripts/);
  assert.match(publish,/npm ci --ignore-scripts/);
 });

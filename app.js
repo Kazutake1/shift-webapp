@@ -8,9 +8,9 @@ import {createStateManager} from './state-manager.js';
 import {createPrintPdf} from './print-pdf.js';
 import {createCloudSync} from './cloud-sync.js';
 import {employeeViewConfig} from './employee-view-config.js';
-import {verifyPilotPublisher,pilotCode} from './employee-view-connection.js';
+import {verifyPilotPublisher,pilotCode,pilotConnectionMessage} from './employee-view-connection.js';
 import {createEmployeeViewBridge} from './employee-view-bridge.js';
-import {localToday,hasDueUnconfirmedWeeks,prepareWeekFinalizations,highlightedWeekChanges,clearWeekHighlights} from './week-finalization.js';
+import {localToday,hasDueUnconfirmedWeeks,prepareWeekFinalizations,highlightedWeekChanges,clearCellHighlight} from './week-finalization.js';
 const $=s=>document.querySelector(s);
 const CLOUD_CONFLICT_MESSAGE='別の端末でシフトが更新されています。\n\nこの端末からの保存・削除は停止しました。\n設定 → 複数端末共有 →「クラウドから最新を読み込む」を実行してください。';
 let preview=false,activeCell=null,backupAt='';
@@ -187,25 +187,39 @@ function drawRules(){
   host.append(svg);
 }
 
-function render(){const root=stateManager.getRoot(),state=stateManager.getState(),storageError=stateManager.getStorageError();renderBirthdays();const table=$('#schedule');table.replaceChildren();const cols=el('colgroup');cols.append(el('col',{class:'date'}),el('col',{class:'day'}));for(let i=0;i<24;i++)cols.append(el('col'));cols.append(el('col',{class:'notes'}));table.append(cols);const head=el('thead'),hr=el('tr');hr.append(el('th',{colspan:2,class:'month'},`${Number(state.current.slice(5,7))}月`));for(let i=0;i<24;i++)hr.append(el('th',{scope:'col',class:[0,3,7,11,16].includes(i)?'boundary':''},String((i+6)%24)));hr.append(el('th',{scope:'col',class:'notes-head'},'備考'));head.append(hr);table.append(head);const body=el('tbody');const marked=new Set(highlightedWeekChanges(week()).map(item=>`${item.day}-${item.kind}-${item.row??''}-${item.band??''}`));week().days.forEach((day,d)=>{const info=dayInfo(day.date);for(let row=0;row<5;row++){const tr=el('tr',{class:row===0?'day-start':row===4?'extra':''});if(row===0){const date=el('td',{rowspan:5,class:`date-cell ${info.color} ${day.date.endsWith("-01")?"month-date":""}`,title:info.holiday},day.date.endsWith('-01')?`${Number(day.date.slice(5,7))}/${Number(day.date.slice(8))}`:String(Number(day.date.slice(8))));date.append(el('small',{},'日'));tr.append(date,el('td',{rowspan:4,class:`day-cell ${info.color}`,title:info.holiday},'日月火水木金土'[info.weekday]));}if(row===4)tr.append(el('td',{class:'day-blank'}));bands.forEach((band,b)=>{let label='';if(row===0)label=fixedTextAt(state.fixed[b],day.date,b);else if(row===4){const extra=day.extras[b];if(extra?.type==='training'){const timed={...extra,start:Number.isInteger(extra.start)?extra.start:band.start,end:Number.isInteger(extra.end)?extra.end:band.end};label=`トレーニング：${shiftLabel(timed,b)}`;}else if(extra?.type==='task'){const start=Number.isInteger(extra.start)?extra.start:band.start,end=Number.isInteger(extra.end)?extra.end:band.end;label=timedTextLabel(extra.text,start,end,b);}}else label=shiftLabel(day.shifts[row-1][b],b);const changedKey=row===4?`${d}-extra--${b}`:row>0?`${d}-shift-${row-1}-${b}`:'';const td=el('td',{colspan:(band.end-band.start)/60,class:`slot ${row>=1&&row<=3?'employee-slot':''} ${label?'occupied':''} ${marked.has(changedKey)?'post-confirm-change':''}`,style:`--hours:${(band.end-band.start)/60}`});const btn=button(label,()=>openCell(d,row,b));btn.setAttribute('aria-label',`${day.date} ${['固定作業','従業員①','従業員②','予備従業員','不定期作業／トレーニング'][row]} ${timeLabel(band.start)}〜${timeLabel(band.end)} ${label||'空欄'}${marked.has(changedKey)?' 変更あり':''}`);if(row>=1&&row<=3&&label){const shift=day.shifts[row-1][b];const caption=el('span',{class:'employee-caption'});caption.append(el('span',{class:'employee-name'},shift.name));const suffix=label.slice(shift.name.length);if(suffix)caption.append(el('span',{class:'employee-time'},suffix));btn.replaceChildren(caption);}else if(label.length>9)btn.classList.add('long');td.append(btn);tr.append(td);});if(row===0){const td=el('td',{rowspan:5,class:'notes-cell'}),btn=button(day.notes,()=>openNotes(d));btn.setAttribute('aria-label',`${day.date} 備考 ${day.notes||'空欄'}`);td.append(btn);tr.append(td);}body.append(tr);}});table.append(body);$('#week-label').textContent=period();$('#paper-period').textContent=period();$('#store-name').textContent=state.store;$('#settings-store').textContent=`選択中の店舗：${state.store}`;$('#store').replaceChildren(...root.stores.map(s=>el('option',{value:s.id},s.store||'名称未設定')));$('#store').value=state.id;const unsupported=week().days.some(d=>!dayInfo(d.date).supported);$('#notice').textContent=storageError||(unsupported?`この週には祝日データ未収録の年が含まれます。祝日の赤表示は未判定です（対応：${holidayYears.join("・")}年）。`:'');renderWeekConfirmation(marked.size);requestAnimationFrame(fitText);}
-function renderWeekConfirmation(changedCount){
+function render(){const root=stateManager.getRoot(),state=stateManager.getState(),storageError=stateManager.getStorageError();renderBirthdays();const table=$('#schedule');table.replaceChildren();const cols=el('colgroup');cols.append(el('col',{class:'date'}),el('col',{class:'day'}));for(let i=0;i<24;i++)cols.append(el('col'));cols.append(el('col',{class:'notes'}));table.append(cols);const head=el('thead'),hr=el('tr');hr.append(el('th',{colspan:2,class:'month'},`${Number(state.current.slice(5,7))}月`));for(let i=0;i<24;i++)hr.append(el('th',{scope:'col',class:[0,3,7,11,16].includes(i)?'boundary':''},String((i+6)%24)));hr.append(el('th',{scope:'col',class:'notes-head'},'備考'));head.append(hr);table.append(head);const body=el('tbody');const marked=new Set(highlightedWeekChanges(week()).map(item=>`${item.day}-${item.kind}-${item.row??''}-${item.band??''}`));week().days.forEach((day,d)=>{const info=dayInfo(day.date);for(let row=0;row<5;row++){const tr=el('tr',{class:row===0?'day-start':row===4?'extra':''});if(row===0){const date=el('td',{rowspan:5,class:`date-cell ${info.color} ${day.date.endsWith("-01")?"month-date":""}`,title:info.holiday},day.date.endsWith('-01')?`${Number(day.date.slice(5,7))}/${Number(day.date.slice(8))}`:String(Number(day.date.slice(8))));date.append(el('small',{},'日'));tr.append(date,el('td',{rowspan:4,class:`day-cell ${info.color}`,title:info.holiday},'日月火水木金土'[info.weekday]));}if(row===4)tr.append(el('td',{class:'day-blank'}));bands.forEach((band,b)=>{let label='';if(row===0)label=fixedTextAt(state.fixed[b],day.date,b);else if(row===4){const extra=day.extras[b];if(extra?.type==='training'){const timed={...extra,start:Number.isInteger(extra.start)?extra.start:band.start,end:Number.isInteger(extra.end)?extra.end:band.end};label=`トレーニング：${shiftLabel(timed,b)}`;}else if(extra?.type==='task'){const start=Number.isInteger(extra.start)?extra.start:band.start,end=Number.isInteger(extra.end)?extra.end:band.end;label=timedTextLabel(extra.text,start,end,b);}}else label=shiftLabel(day.shifts[row-1][b],b);const changedKey=row===4?`${d}-extra--${b}`:row>0?`${d}-shift-${row-1}-${b}`:'';const td=el('td',{colspan:(band.end-band.start)/60,class:`slot ${row>=1&&row<=3?'employee-slot':''} ${label?'occupied':''} ${marked.has(changedKey)?'post-confirm-change':''}`,style:`--hours:${(band.end-band.start)/60}`});const btn=button(label,()=>openCell(d,row,b));btn.setAttribute('aria-label',`${day.date} ${['固定作業','従業員①','従業員②','予備従業員','不定期作業／トレーニング'][row]} ${timeLabel(band.start)}〜${timeLabel(band.end)} ${label||'空欄'}${marked.has(changedKey)?' 変更あり':''}`);if(row>=1&&row<=3&&label){const shift=day.shifts[row-1][b];const caption=el('span',{class:'employee-caption'});caption.append(el('span',{class:'employee-name'},shift.name));const suffix=label.slice(shift.name.length);if(suffix)caption.append(el('span',{class:'employee-time'},suffix));btn.replaceChildren(caption);}else if(label.length>9)btn.classList.add('long');td.append(btn);tr.append(td);});if(row===0){const td=el('td',{rowspan:5,class:'notes-cell'}),btn=button(day.notes,()=>openNotes(d));btn.setAttribute('aria-label',`${day.date} 備考 ${day.notes||'空欄'}`);td.append(btn);tr.append(td);}body.append(tr);}});table.append(body);$('#week-label').textContent=period();$('#paper-period').textContent=period();$('#store-name').textContent=state.store;$('#settings-store').textContent=`選択中の店舗：${state.store}`;$('#store').replaceChildren(...root.stores.map(s=>el('option',{value:s.id},s.store||'名称未設定')));$('#store').value=state.id;const unsupported=week().days.some(d=>!dayInfo(d.date).supported);$('#notice').textContent=storageError||(unsupported?`この週には祝日データ未収録の年が含まれます。祝日の赤表示は未判定です（対応：${holidayYears.join("・")}年）。`:'');renderWeekConfirmation();requestAnimationFrame(fitText);}
+function renderWeekConfirmation(){
  const confirmed=week().confirmation;
  const status=$('#week-confirm-status');
  status.textContent=confirmed?'確定済み':'';
  status.hidden=!confirmed;
- $('#clear-highlight').hidden=!confirmed||changedCount===0;
 }
-$('#clear-highlight').onclick=()=>{
- if(!highlightedWeekChanges(week()).length||!confirm('表示中の週の強調表示をこの端末で解除しますか？'))return;
- if(persistChange(()=>clearWeekHighlights(week()),true,false))render();
-};
 function autoConfirmOverdue(){
  if(!hasDueUnconfirmedWeeks(stateManager.getRoot(),localToday()))return false;
  if(!stateManager.persistChange(()=>{},false,false))return false;
  render();
  return true;
 }
-function openDialog(title){$('#dialog-title').textContent=title;$('#dialog-body').replaceChildren();if(!$('#editor').open)$('#editor').showModal();return $('#dialog-body');}
+function openDialog(title,cell){
+ $('#dialog-title').textContent=title;
+ const body=$('#dialog-body');body.replaceChildren();
+ if(cell&&highlightedWeekChanges(week()).some(item=>item.day===cell.day&&item.kind===cell.kind&&item.row===cell.row&&item.band===cell.band)){
+  const state=stateManager.getState(),storeId=state.id,weekStart=state.current;
+  const value=()=>JSON.stringify(cell.kind==='shift'?week().days[cell.day].shifts[cell.row][cell.band]:week().days[cell.day].extras[cell.band]);
+  const initial=value();
+  const control=el('div',{class:'cell-highlight-action'});
+  control.append(button('このセルの強調を解除',()=>{
+   const current=stateManager.getState();
+   if(current.id!==storeId||current.current!==weekStart||value()!==initial){alert('シフトが更新されました。開き直してください。');close();render();return;}
+   // Only the current cell's display state is saved, never the edit draft.
+   if(!persistChange(()=>clearCellHighlight(week(),cell),true,false))return;
+   control.remove();render();$('#close').focus();
+  }));
+  body.append(control);
+ }
+ if(!$('#editor').open)$('#editor').showModal();
+ return body;
+}
 function close(){ $('#editor').close();activeCell=null;}
 $('#close').onclick=close;
 function field(label,input){const wrapper=el('label',{class:'field'},label);wrapper.append(input);return wrapper;}
@@ -250,7 +264,7 @@ function confirmShiftOverlap(d,candidate,exclude=null){
  const registered=[...new Set(conflicts.map(({shift})=>`${timeLabel(shift.start)}〜${timeLabel(shift.end)}`))].join('、');
  return confirm(`勤務時間が重複しています。\n従業員：${name}\n登録済み：${registered}\n今回：${timeLabel(candidate.start)}〜${timeLabel(candidate.end)}\n\nこのまま保存しますか？`);
 }
-function openCell(d,row,b){activeCell={d,row,b};if(row===0)return openFixed();if(row===4)return openExtra(d,b);const existing=week().days[d].shifts[row-1][b];if(existing)return editShift(d,row,b,structuredClone(existing));const body=openDialog('従業員を選択');hint(body,`${week().days[d].date}　${timeLabel(bands[b].start)}〜${timeLabel(bands[b].end)} ／ 時間帯に関係なく全従業員を表示`);employeesList(body,e=>{if(b===3||b===4)return chooseShiftDuration(d,row,b,e);const candidate=makeShift(e,b);if(confirmShiftOverlap(d,candidate))commit(()=>week().days[d].shifts[row-1][b]=candidate);},null,e=>employeeAvailableOn(e,week().days[d].date));}
+function openCell(d,row,b){activeCell={d,row,b};if(row===0)return openFixed();if(row===4)return openExtra(d,b);const existing=week().days[d].shifts[row-1][b];if(existing)return editShift(d,row,b,structuredClone(existing));const body=openDialog('従業員を選択',{day:d,kind:'shift',row:row-1,band:b});hint(body,`${week().days[d].date}　${timeLabel(bands[b].start)}〜${timeLabel(bands[b].end)} ／ 時間帯に関係なく全従業員を表示`);employeesList(body,e=>{if(b===3||b===4)return chooseShiftDuration(d,row,b,e);const candidate=makeShift(e,b);if(confirmShiftOverlap(d,candidate))commit(()=>week().days[d].shifts[row-1][b]=candidate);},null,e=>employeeAvailableOn(e,week().days[d].date));}
 function chooseShiftDuration(d,row,b,employee){
  const options=b===3
   ?[{start:1020,end:1200,label:'17:00〜20:00'},{start:1020,end:1320,label:'17:00〜22:00'}]
@@ -265,11 +279,11 @@ function chooseShiftDuration(d,row,b,employee){
  }
  body.append(button('従業員を選び直す',()=>openCell(d,row,b)));
 }
-function editShift(d,row,b,draft){const body=openDialog('勤務を編集');const name=button(`${draft.name}　変更`,()=>{try{Object.assign(draft,workingTimes(start.value,end.value));}catch{}const picker=openDialog('従業員を変更');employeesList(picker,e=>editShift(d,row,b,{...draft,employeeId:e.id,name:employeeShiftName(e)}),draft.employeeId,e=>employeeAvailableOn(e,week().days[d].date));picker.append(button('戻る',()=>editShift(d,row,b,draft)));});body.append(name);const start=el('input',{type:'time',required:'',value:timeValue(draft.start)}),end=el('input',{type:'time',required:'',value:timeValue(draft.end)});const rowEl=el('div',{class:'row'});rowEl.append(field('開始時刻',start),field('終了時刻',end));body.append(rowEl);hint(body,'6:00から翌朝6:00までの勤務を入力。0:00〜5:59は翌日として扱います。');if(b===3){body.append(button('17:00〜20:00',()=>{start.value='17:00';end.value='20:00';}));}if(b===4){body.append(button('22:00〜翌1:00',()=>{start.value='22:00';end.value='01:00';}),button('22:00〜翌6:00',()=>{start.value='22:00';end.value='06:00';}));}const err=el('p',{class:'error',role:'alert'});body.append(err);const actions=el('div',{class:'actions'});actions.append(button('削除',()=>{if(confirm('この勤務を削除しますか？'))commit(()=>week().days[d].shifts[row-1][b]=null);},'danger'),button('保存',()=>{try{const times=workingTimes(start.value,end.value);const candidate={...draft,...times};const employee=stateManager.getState().employees.find(item=>item.id===candidate.employeeId);if(!employee||!employeeAvailableOn(employee,week().days[d].date)){err.textContent='この従業員はこの日には在籍していないため保存できません。';return;}if(confirmChange(true)&&confirmShiftOverlap(d,candidate,{row:row-1,band:b}))commit(()=>week().days[d].shifts[row-1][b]=candidate);}catch(e){err.textContent=e.message;}},'primary'));body.append(actions);}
+function editShift(d,row,b,draft){const body=openDialog('勤務を編集',{day:d,kind:'shift',row:row-1,band:b});const name=button(`${draft.name}　変更`,()=>{try{Object.assign(draft,workingTimes(start.value,end.value));}catch{}const picker=openDialog('従業員を変更');employeesList(picker,e=>editShift(d,row,b,{...draft,employeeId:e.id,name:employeeShiftName(e)}),draft.employeeId,e=>employeeAvailableOn(e,week().days[d].date));picker.append(button('戻る',()=>editShift(d,row,b,draft)));});body.append(name);const start=el('input',{type:'time',required:'',value:timeValue(draft.start)}),end=el('input',{type:'time',required:'',value:timeValue(draft.end)});const rowEl=el('div',{class:'row'});rowEl.append(field('開始時刻',start),field('終了時刻',end));body.append(rowEl);hint(body,'6:00から翌朝6:00までの勤務を入力。0:00〜5:59は翌日として扱います。');if(b===3){body.append(button('17:00〜20:00',()=>{start.value='17:00';end.value='20:00';}));}if(b===4){body.append(button('22:00〜翌1:00',()=>{start.value='22:00';end.value='01:00';}),button('22:00〜翌6:00',()=>{start.value='22:00';end.value='06:00';}));}const err=el('p',{class:'error',role:'alert'});body.append(err);const actions=el('div',{class:'actions'});actions.append(button('削除',()=>{if(confirm('この勤務を削除しますか？'))commit(()=>week().days[d].shifts[row-1][b]=null);},'danger'),button('保存',()=>{try{const times=workingTimes(start.value,end.value);const candidate={...draft,...times};const employee=stateManager.getState().employees.find(item=>item.id===candidate.employeeId);if(!employee||!employeeAvailableOn(employee,week().days[d].date)){err.textContent='この従業員はこの日には在籍していないため保存できません。';return;}if(confirmChange(true)&&confirmShiftOverlap(d,candidate,{row:row-1,band:b}))commit(()=>week().days[d].shifts[row-1][b]=candidate);}catch(e){err.textContent=e.message;}},'primary'));body.append(actions);}
 function openNotes(d){const body=openDialog('備考');const input=el('textarea',{rows:6,maxlength:180});input.value=week().days[d].notes;body.append(field('自由入力（180文字まで）',input),button('保存',()=>{if(confirmChange(week().days[d].notes&&week().days[d].notes!==input.value))commit(()=>week().days[d].notes=input.value,false);},'primary'));}
 function openExtra(d,b){
  const existing=week().days[d].extras[b],band=bands[b],ipad=isIpad();
- const body=openDialog('不定期作業／トレーニング');
+ const body=openDialog('不定期作業／トレーニング',{day:d,kind:'extra',band:b});
  hint(body,'この枠は翌週へコピーされません。各時間帯につき1件です。');
  const tabs=el('div',{class:'row'}),content=el('div');body.append(tabs,content);
  const remove=existing?button('削除',()=>{if(confirm('この登録を削除しますか？'))commit(()=>week().days[d].extras[b]=null);},'danger'):null;
@@ -426,7 +440,7 @@ function openEmployeeView(){
    await verifyPilotPublisher({password:secret,signal:controller.signal});
    if(!controller.signal.aborted&&body.contains(status)&&stateManager.getRoot().activeStoreId===selected)
     status.textContent='接続確認済み。シフト送信はOFFのままです。';
-  }catch{if(!controller.signal.aborted&&body.contains(status))status.textContent='接続できません。公開担当のパスワードと店舗権限を確認してください。';}
+  }catch(error){if(!controller.signal.aborted&&body.contains(status)&&stateManager.getRoot().activeStoreId===selected)status.textContent=pilotConnectionMessage(error);}
   finally{
    clearTimeout(timeout);dialog.removeEventListener('close',cancel);
    password.disabled=false;check.disabled=false;
@@ -588,7 +602,6 @@ function openPreview(){
   preparePrint();
   paper=$('#paper').cloneNode(true);
   paper.querySelector('#week-confirm-status')?.remove();
-  paper.querySelector('#clear-highlight')?.remove();
   css=[...document.styleSheets].flatMap(sheet=>[...sheet.cssRules].map(rule=>rule.cssText)).join('\n');
  }finally{finishPrint();}
  const doc=document.implementation.createHTMLDocument('週間シフト表の印刷プレビュー');

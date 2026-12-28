@@ -51,10 +51,19 @@ export function highlightedWeekChanges(week){
  return [...changes.values()];
 }
 
-export function clearWeekHighlights(week){
- if(!highlightedWeekChanges(week).length)return false;
- // Sparse, bounded by this week's 140 shift/extra slots. Do not accumulate history.
- const cells=changedSinceConfirmation(week).map(cell=>({...cell,value:copy(cellValue(week,cell))}));
+export function clearCellHighlight(week,location){
+ if(!location)return false;
+ // Select exactly one currently highlighted cell. Prior acknowledgements
+ // for other cells remain unchanged, including deleted/empty entries.
+ const key=cellKey(location);
+ const cell=highlightedWeekChanges(week).find(item=>cellKey(item)===key);
+ if(!cell)return false;
+ const previous=week.highlightAcknowledgement?.confirmedAt===week.confirmation.confirmedAt
+  ?week.highlightAcknowledgement.cells:[];
+ const cells=previous.filter(item=>cellKey(item)!==key);
+ const value=cellValue(week,cell);
+ // If the cell returned to its original confirmed value, no override is needed.
+ if(!same(value,cellValue(week.confirmation.snapshot,cell)))cells.push({...cell,value:copy(value)});
  if(cells.length)week.highlightAcknowledgement={confirmedAt:week.confirmation.confirmedAt,cells};
  else delete week.highlightAcknowledgement;
  return true;

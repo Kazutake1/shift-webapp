@@ -1484,7 +1484,7 @@ async function unlockPage(page){
  await page.locator('#vault-gate button').first().click();
  await waitDurable(page);
 }
-async function waitDurable(page){await page.locator('#vault-gate').waitFor({state:'hidden'});}
+async function waitDurable(page){await page.locator('#vault-gate').waitFor({state:'hidden'});await page.waitForFunction(()=>!document.body.classList.contains('vault-pending'));}
 async function reloadUnlocked(page){await waitDurable(page);await page.reload();await unlockPage(page);}
 
 test('退職日を空欄にできても不正な日付は保存しない',async({page})=>{

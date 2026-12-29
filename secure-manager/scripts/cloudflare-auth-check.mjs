@@ -1,6 +1,6 @@
 import {pathToFileURL} from 'node:url';
 
-const base='https://api.cloudflare.com/client/v4/accounts/';
+const base='https://api.cloudflare.com/client/v4';
 const worker='shift-manager-jp';
 export async function checkScopedAuth({env=process.env,fetchImpl=fetch,report=console.log}={}){
  const account=env.CLOUDFLARE_ACCOUNT_ID;
@@ -10,7 +10,7 @@ export async function checkScopedAuth({env=process.env,fetchImpl=fetch,report=co
  }
  async function get(path,label,verify=false){
   try{
-   const response=await fetchImpl(base+account+path,{method:'GET',headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(15000)});
+   const response=await fetchImpl(base+path,{method:'GET',headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(15000)});
    if(response.ok&&!verify){
     await response.body?.cancel();
     report(label+': HTTP '+response.status);return true;
@@ -22,9 +22,13 @@ export async function checkScopedAuth({env=process.env,fetchImpl=fetch,report=co
    return active;
   }catch{report(label+': request unavailable');return false;}
  }
- if(!await get('/tokens/verify','Account token',true))return false;
- const settings=await get('/workers/scripts/'+worker+'/settings','Target Worker settings');
- const service=await get('/workers/services/'+worker,'Target Worker service');
+ const accountPath='/accounts/'+account;
+ const verified=await get(accountPath+'/tokens/verify','Account token',true)||
+  await get('/user/tokens/verify','User token',true);
+ if(!verified)return false;
+ const settings=await get(accountPath+'/workers/scripts/'+worker+'/settings','Target Worker settings');
+ const service=await get(accountPath+'/workers/services/'+worker,'Target Worker service');
+ if(!settings||!service)await get(accountPath+'/workers/workers/'+worker,'Target Worker modern API');
  return settings&&service;
 }
 

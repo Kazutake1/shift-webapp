@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {assessRuns,assertBuildContext,waitForFormalCI} from '../scripts/cloudflare-ci-gate.mjs';
+import {assessRuns,assertBuildContext,assertGithubBuildContext,waitForFormalCI} from '../scripts/cloudflare-ci-gate.mjs';
 const sha='a'.repeat(40),other='b'.repeat(40);
 const paths=['.github/workflows/regression-tests.yml','.github/workflows/secure-manager.yml'];
 const run=(i,more={})=>({id:i+1,path:paths[i],head_sha:sha,head_branch:'main',event:'push',status:'completed',conclusion:'success',...more});
@@ -18,3 +18,5 @@ test('failed or unavailable API and timeout cannot deploy',async()=>{await asser
 
 import {parseBrowserConfig} from '../scripts/cloudflare-browser-config.mjs';
 test('publishable browser identifiers only, reject secret or invalid destinations',()=>{const valid=`export const SUPABASE_URL='https://shiftfictional.supabase.co';export const SUPABASE_PUBLISHABLE_KEY='sb_publishable_FICTIONAL_ONLY_TEST_123456';`;assert.equal(parseBrowserConfig(valid).origin,'https://shiftfictional.supabase.co');for(const v of [valid.replace('sb_publishable_','sb_secret_'),valid.replace('supabase.co','example.invalid'),valid+valid,''])assert.throws(()=>parseBrowserConfig(v));});
+
+test('GitHub deployment context rejects non-main, fork, PR event, and mismatched checkout',()=>{const env={GITHUB_ACTIONS:'true',GITHUB_REPOSITORY:'Kazutake1/shift-webapp',GITHUB_REF:'refs/heads/main',GITHUB_EVENT_NAME:'workflow_run',SHIFT_DEPLOY_SHA:sha};assert.equal(assertGithubBuildContext(env,sha),sha);for(const change of [{GITHUB_ACTIONS:'false'},{GITHUB_REPOSITORY:'other/repo'},{GITHUB_REF:'refs/heads/feature'},{GITHUB_EVENT_NAME:'pull_request'},{SHIFT_DEPLOY_SHA:other}])assert.throws(()=>assertGithubBuildContext({...env,...change},sha));assert.equal(assertGithubBuildContext({...env,GITHUB_EVENT_NAME:'workflow_dispatch'},sha),sha);});

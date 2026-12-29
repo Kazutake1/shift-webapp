@@ -20,6 +20,15 @@ export function assertBuildContext(env=process.env,head){
  if(env.WORKERS_CI!=='1'||env.WORKERS_CI_BRANCH!=='main'||!shaPattern.test(sha||'')||head!==sha)throw Error('Only the exact Cloudflare main checkout may deploy');
  return sha;
 }
+// External GitHub Actions is authorized only from verified default-branch CI.
+export function assertGithubBuildContext(env=process.env,head){
+ const sha=env.SHIFT_DEPLOY_SHA;
+ if(env.GITHUB_ACTIONS!=='true'||env.GITHUB_REPOSITORY!=='Kazutake1/shift-webapp'||env.GITHUB_REF!=='refs/heads/main'||!['workflow_run','workflow_dispatch'].includes(env.GITHUB_EVENT_NAME)||!shaPattern.test(sha||'')||head!==sha)throw Error('Only the exact GitHub main checkout may deploy');
+ return sha;
+}
+export function assertDeploymentBuildContext(env,head){
+ return env.GITHUB_ACTIONS==='true'?assertGithubBuildContext(env,head):assertBuildContext(env,head);
+}
 async function json(fetchImpl,url){
  const response=await fetchImpl(url,{headers:{Accept:'application/vnd.github+json'},redirect:'error',signal:AbortSignal.timeout(15000)});
  if(!response.ok)throw Error('CI status API unavailable: '+response.status);
@@ -43,7 +52,7 @@ export async function waitForFormalCI({sha,fetchImpl=globalThis.fetch,sleep=ms=>
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const head=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
- const sha=assertBuildContext(process.env,head);
+ const sha=assertDeploymentBuildContext(process.env,head);
  await waitForFormalCI({sha,attempts:process.argv.includes('--once')?1:24});
  console.log('Exact main SHA: both formal CI workflows passed.');
 }

@@ -1,0 +1,59 @@
+name: Deploy Secure Manager
+on:
+  workflow_run:
+    workflows: [Secure Manager Tests]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: shift-manager-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SHIFT_DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    defaults:
+      run:
+        working-directory: secure-manager
+    steps:
+      - name: Checkout exact tested main commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.SHIFT_DEPLOY_SHA }}
+          persist-credentials: false
+      - name: Setup Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: '24.22.1'
+      - name: Build only after both formal CI checks and shared secret gate
+        run: node scripts/cloudflare-build.mjs
+      - name: Install and audit exact official Wrangler without deployment credentials
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/shift-wrangler" --ignore-scripts --no-fund --save-exact wrangler@4.176.1
+          npm audit --prefix "$RUNNER_TEMP/shift-wrangler" --audit-level=moderate
+          "$RUNNER_TEMP/shift-wrangler/node_modules/.bin/wrangler" --version
+      - name: Reconfirm current main and formal CI status
+        run: node scripts/cloudflare-ci-gate.mjs --once
+      - name: Deploy the existing scoped worker only
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.SHIFT_MANAGER_CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.SHIFT_MANAGER_CLOUDFLARE_API_TOKEN }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_ACCOUNT_ID" && test -n "$CLOUDFLARE_API_TOKEN" || { echo "Scoped Cloudflare credentials are not configured."; exit 1; }
+          "$RUNNER_TEMP/shift-wrangler/node_modules/.bin/wrangler" deploy --config wrangler.jsonc --keep-vars
+      - name: Verify released assets and headers at the existing URL
+        run: node scripts/verify-cloudflare-public.mjs

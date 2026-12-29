@@ -1,0 +1,657 @@
+*{box-sizing:border-box}body{margin:0;background:#eef2f5;color:#172b38;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;font-size:16px}button,input,select,textarea{font:inherit}button{cursor:pointer;background:white;color:#193f58;border:1px solid #b5c3cc;border-radius:7px;padding:10px 15px;min-height:44px}button:hover{background:#edf4f8}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #2586b6;outline-offset:2px}button.primary{background:#193f58;color:white;border-color:#193f58}button.danger{color:#b32929}button:disabled{opacity:.4;cursor:default}.appbar{background:#193f58;color:white;display:flex;align-items:center;justify-content:space-between;padding:14px 24px;gap:15px}.brand{font-size:20px;font-weight:700}.brand span{font-size:11px;margin-left:12px;letter-spacing:2px;opacity:.7}nav{display:flex;gap:9px}.appbar button{background:#ffffff0e;color:white;border-color:#ffffff50}main{padding:18px 24px;max-width:1800px;margin:auto}.controls{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:12px;flex-wrap:wrap}.week-nav{display:flex;align-items:center;gap:18px}.store-control{display:flex;gap:16px;align-items:center;font-size:14px}input,textarea,select{border:1px solid #aebcc5;border-radius:6px;padding:10px;background:white;max-width:100%}#store{width:160px;padding:8px;margin-left:8px}#saved{font-size:12px;color:#456658}#notice{font-size:14px;line-height:1.6;margin:8px 0;color:#70500e}#paper{background:white;color:black;padding:18px;border:1px solid #c8d0d6;box-shadow:0 3px 12px #193f5809}.paper-header{display:flex;justify-content:space-between;margin:0 0 8px;font-size:14px;min-height:20px}.table-scroll{overflow-x:auto}table{width:100%;min-width:960px;border-collapse:collapse;table-layout:fixed;color:#000;font-family:Arial,"Yu Gothic",sans-serif;border:2px solid #111}col.date,col.day{width:3.52%}col.notes{width:8.45%}th,td{padding:0;border:.65px solid #bbb}thead th{height:28px;font-size:14px;text-align:left;padding-left:3px;border-bottom:3px double #111}thead .month{text-align:center;border-right:2px solid #111;padding:0}thead .notes-head{text-align:center;border-left:2px solid #111}thead .boundary{border-left:2px solid #111}tbody tr{height:25px}td.slot{border-left:2px solid #111;background-image:none}td.slot.occupied{background:white}td.slot button{display:block;width:100%;min-height:24px;height:24px;padding:0 2px;border:0;border-radius:0;color:black;font-size:clamp(11px,1.08vw,18px);font-weight:700;line-height:1.1;background:transparent;white-space:normal;overflow-wrap:anywhere}td.slot button:hover{background:#e6f1f8}td.slot button:focus-visible{outline-offset:-3px}td.slot .long{font-size:clamp(10px,.92vw,15px)}td.employee-slot button{font-size:clamp(13px,1.25vw,20px);overflow:hidden}td.employee-slot .long{font-size:clamp(11px,1.03vw,17px)}td.date-cell{position:relative;text-align:center;border-right:2px solid #111;border-bottom:2px solid #111;font-family:inherit;font-size:clamp(20px,2.1vw,32px);font-weight:400}td.date-cell small{position:absolute;bottom:6px;right:4px;font-family:sans-serif;font-size:12px;color:black}td.day-cell{font-size:18px;font-weight:700;text-align:center;border-right:2px solid #111;border-bottom:2px solid #111}td.day-blank{border-right:2px solid #111}td.notes-cell{border-left:2px solid #111;border-bottom:2px solid #111;vertical-align:top}td.notes-cell button{border:0;color:black;border-radius:0;background:transparent;width:100%;height:124px;padding:5px;font-size:12px;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;vertical-align:top}tr.day-start>td{border-top:2px solid #111}tr.extra>td{border-top:2px solid #111;border-bottom:2px solid #111}.red{color:#e60000}.blue{color:#0070c0}footer{font-size:12px;color:#586a76;line-height:1.6}footer p{margin:6px 0}a{color:#245d7c}dialog{width:min(600px,calc(100vw - 32px));max-height:90dvh;overflow-y:auto;border:0;border-radius:14px;padding:24px;box-shadow:0 20px 70px #0003}dialog::backdrop{background:#12273788}.dialog-top{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:15px}h2{font-size:21px;margin:0}.dialog-top button{font-size:24px;padding:0;width:44px}.hint{font-size:14px;color:#546a78;line-height:1.7}.choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:15px 0}.choices button{text-align:left;min-height:50px}.field{display:flex;flex-direction:column;gap:7px;margin:15px 0}.row{display:flex;gap:12px}.row>.field{flex:1;min-width:0}.actions{display:flex;gap:10px;justify-content:flex-end;margin-top:20px}.employee-row{display:flex;align-items:center;gap:8px;border-bottom:1px solid #dde4e8;padding:10px 0;background:white}.employee-row .name{flex:1;min-width:0;overflow-wrap:anywhere}.employee-row button{padding:5px 9px;font-size:13px}.employee-row .handle{touch-action:none;cursor:grab;font-size:22px;user-select:none}.employee-row.dragging{opacity:.5}.employee-row.drop-target{border-top:3px solid #26799f}.muted{color:#667b88;font-size:12px}.fixed-grid label{display:grid;grid-template-columns:110px 1fr;align-items:center;gap:14px;margin:12px 0}.error{color:#b32929;font-size:14px}.preview-bar{display:flex;justify-content:center;gap:12px}.print-mode .controls,.print-mode footer{display:none}.print-mode #paper{margin-top:18px}.print-mode td button{pointer-events:none}.print-mode .table-scroll{overflow:visible}.print-mode table{min-width:0}.print-mode #paper{width:100%}@media(max-width:1100px){main{padding:12px}.appbar{padding:12px}#paper{padding:10px}.store-control{margin-left:auto}.week-nav{gap:10px}nav button{padding:8px 10px}}
+
+td.date-cell.month-date{font-size:clamp(13px,1.3vw,21px)}
+
+/* 太線は単一の前面レイヤーで一度だけ描画。元の境界幅は維持する。 */
+.table-scroll{position:relative;isolation:isolate}
+.table-rules{position:absolute;z-index:2;pointer-events:none;overflow:visible}
+#schedule{border-color:transparent}
+#schedule td.slot,#schedule td.notes-cell,#schedule thead .boundary,#schedule thead .notes-head{border-left-color:transparent}
+#schedule td.date-cell,#schedule td.day-cell,#schedule td.day-blank,#schedule thead .month{border-right-color:transparent}
+#schedule td.date-cell,#schedule td.day-cell,#schedule td.notes-cell{border-bottom-color:transparent}
+#schedule tr.day-start>td{border-top-color:transparent}
+#schedule tr.extra>td{border-top-color:transparent;border-bottom-color:transparent}
+#schedule thead th{border-bottom-color:transparent}
+.fixed-setting{border:1px solid #c7d2da;border-radius:8px;padding:12px 16px;margin:16px 0}
+.fixed-setting legend{padding:0 6px;font-weight:700}
+.fixed-setting .field{margin:0 0 12px}
+.weekday-options{display:flex;flex-wrap:wrap;gap:6px}
+.weekday-options label{display:flex;align-items:center;gap:5px;min-height:44px;padding:7px 9px;border:1px solid #c7d2da;border-radius:6px;cursor:pointer}
+.weekday-options input{width:18px;height:18px;margin:0;accent-color:#193f58}
+
+/* 時間方向の罫線は、見出しと本文を同じ座標で描画する。 */
+#schedule thead th,#schedule td.slot{border-left-color:transparent;border-right-color:transparent}
+
+.appbar{flex-wrap:wrap}.appbar nav{flex-wrap:wrap}.brand{white-space:nowrap}#store{min-height:44px;width:190px}.store-control{flex-wrap:wrap}#dialog-body>button{margin:4px 6px 4px 0}#dialog-body input[type=file]{width:100%}
+
+.appbar .brand #store{margin:0;width:auto;min-width:180px;max-width:min(360px,calc(100vw - 24px));min-height:44px;background:#193f58;color:white;border-color:#ffffff70;font-size:20px;font-weight:700;padding:8px 32px 8px 12px}.appbar .brand #store option{background:white;color:#193f58}
+
+[hidden]{display:none!important}#settings{display:flex;align-items:center;justify-content:center;width:44px;padding:8px}#settings-page{max-width:900px;margin:0 auto;padding:24px}.settings-heading{display:flex;justify-content:space-between;align-items:center;gap:16px}.settings-heading h1{font-size:24px;margin:0}#settings-store{color:#546a78;margin:24px 0}.settings-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.settings-menu button{min-height:88px;text-align:left;padding:24px;font-weight:700;font-size:18px}@media(max-width:600px){.settings-menu{grid-template-columns:1fr}#settings-page{padding:16px}}
+
+.week-nav{flex-wrap:wrap}#backup-date{font-size:14px;color:#546a78}.settings-menu{margin-top:20px}
+
+.save-status{text-align:right;margin-top:8px;min-height:20px}.undo-button{width:44px;height:44px;padding:0;font-size:27px;line-height:1}.controls .store-control{margin-left:auto}
+
+/* 保存メッセージを説明文の右に置き、表の下に空行を作らない。 */
+.save-status{float:right;margin:6px 0 0 16px;min-height:0;line-height:19.2px}
+footer{display:flow-root}
+@media(max-width:700px){.save-status{float:none;margin:4px 0 0}.save-status+footer p:first-child{margin-top:2px}}
+
+/* アプリ外枠のみのデザイン。表・用紙・印刷のスタイルは変更しない。 */
+@media screen{
+ body{background:#f5f6f8}
+ .appbar{background:#fff;color:#202b36;border-bottom:1px solid #e5e9ee;box-shadow:0 2px 12px #15283b04}
+ .appbar .brand #store{background:#fff;color:#202b36;border-color:transparent;border-radius:10px;font-size:19px;letter-spacing:.02em}
+ .appbar .brand #store:hover{background:#f3f5f7;border-color:#e5e9ee}
+ .appbar nav{gap:10px}
+ .appbar button,.controls button,.preview-bar button,#settings-page button,dialog button{border:1px solid #dde3e9;border-radius:10px;background:#fff;color:#334155;box-shadow:0 1px 2px #13294005;transition:background .15s,border-color .15s,box-shadow .15s}
+ .appbar button:hover,.controls button:hover,#settings-page button:hover,dialog button:hover{background:#f0f4f8;border-color:#b9c8d6}
+ .appbar #preview{background:#273d52;color:#fff;border-color:#273d52;font-weight:600}
+ .appbar #preview:hover{background:#344f69}
+ .appbar #settings{background:#f5f7f9;border-color:transparent;color:#64748b}
+ .controls{color:#334155}
+ .week-nav{gap:10px}
+ #week-label{font-size:15px;font-weight:600;letter-spacing:.02em;padding:0 6px;font-variant-numeric:tabular-nums}
+ #prev,#next{border-color:transparent;background:transparent;color:#64748b}
+ #today{font-size:14px}
+ .controls .undo-button{color:#64748b;background:#fff}
+ #saved{color:#758577;font-size:11px}
+ footer{color:#7a8794;font-size:11px}
+ #settings-page{padding-top:36px;padding-bottom:40px}
+ .settings-heading h1{font-size:28px;letter-spacing:.04em;color:#253545}
+ #settings-store{margin:24px 0 10px;font-size:15px;color:#526579}
+ #backup-date{color:#7b8794;font-size:13px}
+ #settings-page>.hint{font-size:12px;color:#7b8794}
+ .settings-menu{gap:14px;margin-top:28px}
+ .settings-menu button{position:relative;min-height:100px;padding:24px 48px 24px 24px;font-size:16px;font-weight:600;border-color:#e5e9ee;border-radius:14px;box-shadow:0 3px 14px #1e354905}
+ .settings-menu button::after{content:'›';position:absolute;right:24px;top:50%;transform:translateY(-50%);font-size:25px;font-weight:400;color:#94a3b8}
+ .settings-menu button:hover{box-shadow:0 5px 20px #1e35490b;background:#fff}
+ dialog{border:1px solid #e7ebf0;border-radius:20px;padding:28px;box-shadow:0 24px 80px #152a4526;color:#334155}
+ dialog::backdrop{background:#1c2d4559;backdrop-filter:blur(3px)}
+ .dialog-top{margin-bottom:20px}
+ .dialog-top h2{font-size:20px;font-weight:600;color:#253545}
+ .dialog-top button{border:0;background:#f3f5f8;color:#718096}
+ dialog .hint{font-size:13px;color:#718096}
+ dialog input,dialog textarea,dialog select{border-color:#dce3eb;border-radius:9px;background:#fafbfd;color:#334155;min-height:44px}
+ dialog .field{font-size:14px;color:#526579;gap:8px}
+ dialog button.primary,.preview-bar button.primary{background:#273d52;color:#fff;border-color:#273d52}
+ dialog button.primary:hover,.preview-bar button.primary:hover{background:#344f69}
+ dialog button.danger{color:#b94b4b}
+ dialog .choices{gap:10px}
+ dialog .choices button{min-height:52px;padding:12px 16px}
+ dialog .employee-row{border-color:#edf0f4;padding:12px 0}
+ dialog .employee-row .handle{border:0;background:#f5f7fa;color:#94a3b8}
+ dialog .fixed-setting{border-color:#e5e9ee;border-radius:12px;background:#fafbfd;padding:16px;margin:18px 0}
+ dialog .fixed-setting legend{font-size:14px;color:#526579}
+ dialog .weekday-options label{background:white;border-color:#e1e7ee;border-radius:8px;color:#64748b}
+ dialog .weekday-options label:has(input:checked){background:#eaf1f7;border-color:#b8cddd;color:#294b67}
+ dialog .weekday-options input{min-height:0;accent-color:#426b8a}
+ dialog hr{border:0;border-top:1px solid #edf0f4;margin:24px 0}
+ .preview-bar{align-items:center}
+ @media(prefers-reduced-motion:reduce){.appbar button,.controls button,.preview-bar button,#settings-page button,dialog button{transition:none}}
+}
+
+@media screen{
+ .appbar .brand #store{background:#e7eff6;border-color:#b8cbdc;color:#233e55}
+ .appbar .brand #store:hover{background:#dce8f2;border-color:#94b2cb}
+}
+
+/* 表の外の操作ボタンを店舗選択欄と同じ配色に統一する。 */
+@media screen{
+ .appbar button,.appbar #preview,.appbar #settings,
+ .controls button,.controls #prev,.controls #next,.controls .undo-button,
+ .preview-bar button,.preview-bar button.primary,
+ #settings-page button,.settings-menu button,
+ dialog button,dialog button.primary,dialog button.danger,
+ .dialog-top button,dialog .employee-row .handle{
+  background:#e7eff6;color:#233e55;border:1px solid #b8cbdc;
+ }
+ .appbar button:hover,.appbar #preview:hover,.appbar #settings:hover,
+ .controls button:hover,.controls #prev:hover,.controls #next:hover,.controls .undo-button:hover,
+ .preview-bar button:hover,.preview-bar button.primary:hover,
+ #settings-page button:hover,.settings-menu button:hover,
+ dialog button:hover,dialog button.primary:hover,dialog button.danger:hover,
+ .dialog-top button:hover,dialog .employee-row .handle:hover{
+  background:#dce8f2;color:#233e55;border-color:#94b2cb;
+ }
+ .appbar button:disabled,.controls button:disabled,#settings-page button:disabled,dialog button:disabled{
+  background:#e7eff6;border-color:#b8cbdc;opacity:.4;
+ }
+}
+
+/* シフト表ヘッダーの店名だけを1.5倍にする。 */
+#store-name{font-size:1.5em}
+
+.undo-button{display:inline-flex;align-items:center;justify-content:center}.undo-button svg{display:block;flex-shrink:0}
+
+#birthday-notices{margin-bottom:16px;padding:16px 20px;border:1px solid #b8cbdc;border-radius:12px;background:#e7eff6;color:#233e55}#birthday-notices h2{font-size:16px;margin:0 0 8px}.birthday-notice{display:flex;gap:16px;justify-content:space-between;align-items:center;padding:6px 0;font-size:14px}.birthday-notice button{flex-shrink:0;background:white;border-color:#b8cbdc;color:#233e55}
+
+/* 印刷前に同じ寸法で組版し、実測したSVGと表を印刷時も一致させる。 */
+@page{size:A4 landscape;margin:0}
+@media print{
+ html{
+  width:297mm;height:206mm;overflow:hidden;
+ }
+ html,body{
+  margin:0;background:white;-webkit-print-color-adjust:exact;print-color-adjust:exact;
+ }
+ .no-print,dialog{display:none!important}
+ /* Safariのページ余白は0のまま、印刷時だけ全体を均等縮小して
+    左25mm・右15mmの綴じ代を確保する。表そのものの281mmレイアウトは変更しない。 */
+ body.print-layout{
+  box-sizing:border-box;
+  width:297mm;height:206mm;max-width:297mm;max-height:206mm;overflow:hidden;
+  padding:8mm;
+  break-after:avoid;page-break-after:avoid;
+ }
+ main{
+  width:281mm;padding:0;margin:0;max-width:none;
+  break-inside:avoid;page-break-inside:avoid;
+ }
+ #paper,.print-mode #paper{
+  width:281mm;border:0;padding:0;margin:0;box-shadow:none;
+  break-inside:avoid;page-break-inside:avoid;break-after:avoid;page-break-after:avoid;
+ }
+}
+body.print-layout{
+ margin:0;background:white;font-size:10pt;
+ -webkit-text-size-adjust:none;text-size-adjust:none;
+ -webkit-print-color-adjust:exact;print-color-adjust:exact;
+}
+body.print-layout .no-print,body.print-layout dialog{display:none!important}
+body.print-layout main{padding:0;margin:0;max-width:none;width:281mm}
+body.print-layout #paper{width:281mm;max-width:none;border:0;box-shadow:none;padding:0;margin:0}
+body.print-layout .paper-header{font-size:10pt;line-height:1;margin:0 0 2mm;min-height:6.5mm;align-items:flex-end}
+body.print-layout #store-name{min-width:0;overflow-wrap:anywhere;font-size:22pt;font-weight:700;line-height:1}
+body.print-layout #paper-period{flex-shrink:0;white-space:nowrap;font-size:10pt;line-height:1}
+body.print-layout .table-scroll{overflow:visible}
+body.print-layout #schedule{min-width:0;width:100%;border-width:.35mm;break-inside:avoid}
+body.print-layout #schedule thead th{height:5mm;font-size:8pt}
+body.print-layout #schedule tbody tr,body.print-layout #schedule td.slot{height:5.0mm}
+body.print-layout #schedule td.slot,body.print-layout #schedule td.notes-cell{position:relative}
+body.print-layout #schedule td.slot button,body.print-layout #schedule td.notes-cell button{
+ position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;
+ appearance:none;-webkit-appearance:none;box-sizing:border-box;color:black;
+ outline:none!important;background:transparent;
+}
+body.print-layout #schedule td.slot button{padding:0 .3mm;font-size:8pt!important;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.1}
+body.print-layout #schedule td.slot .long{font-size:6.7pt!important}
+body.print-layout #schedule td.employee-slot button{font-size:9.5pt!important}
+body.print-layout #schedule td.notes-cell button{padding:1mm;font-size:7pt}
+body.print-layout #schedule td.date-cell{font-size:17pt}
+body.print-layout #schedule td.date-cell.month-date{font-size:11pt}
+body.print-layout #schedule td.day-cell{font-size:11pt}
+body.print-layout #schedule td.date-cell small{font-size:7pt;bottom:1mm}
+body.print-layout #schedule tr{break-inside:avoid}
+/* SVGのwidth/height/viewBoxはdrawRulesの実測値をそのまま使用する。 */
+@media print{
+ body.print-layout main{
+  margin-left:17mm;
+  transform:scale(.9145907473);
+  transform-origin:top left;
+ }
+}
+
+/* 画面上のプレビュー専用。実際の印刷時はv25の用紙を使用する。 */
+@media screen{
+ body.print-mode:not(.print-layout){background:#e9edf1}
+ body.print-mode:not(.print-layout) .appbar{display:none}
+ body.print-mode:not(.print-layout) #shift-page{padding:0;margin:0;max-width:none}
+ body.print-mode:not(.print-layout) #shift-page>:not(#print-actions){display:none}
+ body.print-mode:not(.print-layout) .preview-bar{
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);align-items:stretch;justify-content:stretch;
+  gap:0;width:100%;height:100dvh;min-height:320px;
+ }
+ .preview-toolbar{
+  display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;
+  padding:14px 24px;background:white;border-bottom:1px solid #d9e0e7;
+ }
+ .preview-toolbar h1{margin:0;font-size:18px;font-weight:700;color:#253545}
+ .preview-label-compact{display:none}
+ .preview-toolbar button:first-child{justify-self:start}
+ .preview-toolbar button:last-child{justify-self:end}
+ .preview-meta{text-align:center;padding:14px 24px 0;color:#475569;font-size:14px;line-height:1.6}
+ .preview-meta small{font-size:12px;color:#758294}
+ .preview-stage{position:relative;min-height:0;margin:18px 36px 24px;overflow:hidden}
+ .preview-sheet{
+  position:absolute;left:50%;top:50%;width:297mm;height:210mm;border:0;background:white;
+  transform:translate(-50%,-50%) scale(var(--preview-scale,1));transform-origin:center;
+  box-shadow:0 6px 24px #24364b26;pointer-events:none;
+ }
+ @media(max-width:600px){
+  .preview-toolbar{padding:12px;gap:8px}.preview-toolbar h1{font-size:14px}
+  .preview-toolbar button{font-size:13px;padding:8px}
+  .preview-meta{font-size:12px;padding:12px 12px 0}.preview-stage{margin:12px 16px}
+ }
+}
+
+
+/* バックアップと復元の手順を明確に分ける。シフト表には影響しない。 */
+@media screen{
+ .backup-section{margin:18px 0 0;padding:18px;border:1px solid #e1e7ee;border-radius:14px;background:#fafbfd}
+ .backup-section+ .backup-section{margin-top:18px}
+ .backup-section h3{margin:0 0 10px;font-size:16px;color:#253545}
+ .backup-section .field{margin:12px 0}
+ .backup-warning{margin:8px 0 12px;padding:12px 14px;border:1px solid #e5c3c3;border-radius:10px;background:#fff7f7;color:#8f3434;font-size:13px;line-height:1.65}
+ .backup-status{margin:12px 0 0;color:#456658;font-size:13px;line-height:1.6}
+ .backup-summary{margin:12px 0;color:#35546b;font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+}
+
+
+/* 設定画面：誕生日プレゼントの年次チェックリスト */
+@media screen{
+ .birthday-gift-section{
+  margin:20px 0;padding:18px;border:1px solid #d9e3eb;border-radius:12px;background:#fff;
+ }
+ .birthday-gift-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+ .birthday-gift-heading h2{font-size:18px;margin:0}
+ #birthday-gift-summary{font-size:13px;color:#546a78}
+ .birthday-gift-list{display:flex;flex-direction:column;margin-top:10px}
+ .birthday-gift-row{
+  display:grid;grid-template-columns:28px 56px minmax(120px,1fr) minmax(100px,.8fr) 64px;
+  align-items:center;gap:10px;min-height:48px;padding:8px 4px;border-top:1px solid #edf1f4;cursor:pointer;
+ }
+ .birthday-gift-row:first-child{border-top:0}
+ .birthday-gift-row input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:#426b8a}
+ .birthday-gift-date{font-variant-numeric:tabular-nums;font-weight:700;color:#294b67}
+ .birthday-gift-person{font-weight:700;overflow-wrap:anywhere}
+ .birthday-gift-ineligible .birthday-gift-person{color:#98a69c}
+ .birthday-gift-store{font-size:13px;color:#64748b;overflow-wrap:anywhere}
+ .birthday-gift-status{font-size:12px;color:#64748b;text-align:right}
+ @media(max-width:650px){
+  .birthday-gift-row{grid-template-columns:28px 50px minmax(0,1fr) 58px}
+  .birthday-gift-store{grid-column:3/5}
+  .birthday-gift-status{grid-column:4;grid-row:1}
+ }
+}
+
+
+/* 設定画面から開く従業員誕生日管理ページ */
+@media screen{
+ #birthday-page{max-width:900px;margin:0 auto;padding:36px 24px 40px}
+ #birthday-page>.hint{font-size:12px;color:#7b8794}
+ #birthday-page button{
+  border:1px solid #b8cbdc;border-radius:10px;background:#e7eff6;color:#233e55;
+  box-shadow:0 1px 2px #13294005;transition:background .15s,border-color .15s,box-shadow .15s;
+ }
+ #birthday-page button:hover{background:#dce8f2;color:#233e55;border-color:#94b2cb}
+ @media(max-width:600px){#birthday-page{padding:16px}}
+ @media(prefers-reduced-motion:reduce){#birthday-page button{transition:none}}
+}
+
+/* v52 — 操作画面のテーマ。用紙・表・印刷用レイアウトには適用しない。 */
+@media screen{
+ body:not(.print-layout){background:#f0f4f1}
+ .appbar,.controls,#settings-page,#birthday-page,#editor,.preview-bar,#birthday-notices{
+  --ui-ink:#252c28;--ui-muted:#67756b;--ui-line:#dfe8e1;--ui-accent:#21754e;
+  --ui-wash:linear-gradient(135deg,#e8f5ee 0%,#eef6ef 55%,#f6faf4 100%);
+ }
+  .appbar{padding:16px 24px;background:#fff;border-bottom:1px solid #dfe8e1;box-shadow:none;color:var(--ui-ink)}
+ .appbar .brand #store{background:#fff;color:var(--ui-ink);border:1px solid var(--ui-line);border-radius:9px;font-size:18px}
+  .appbar .brand #store:hover{background:#f4faf5;border-color:#b8d0bf}
+  .appbar .brand #store option{color:#252c28}
+ .appbar button,.controls button,.controls #prev,.controls #next,.controls .undo-button,
+ #settings-page button,#birthday-page button,dialog button,dialog .employee-row .handle,
+ .preview-bar button,.birthday-notice button{
+  background:#fff;color:var(--ui-ink);border:1px solid var(--ui-line);border-radius:8px;
+   box-shadow:0 1px 2px #193d2604;transition:background .15s,border-color .15s,box-shadow .15s;
+ }
+ .appbar button:hover,.controls button:hover,.controls #prev:hover,.controls #next:hover,.controls .undo-button:hover,
+ #settings-page button:hover,#birthday-page button:hover,dialog button:hover,dialog .employee-row .handle:hover,
+  .preview-bar button:hover,.birthday-notice button:hover{background:#f2faf4;color:var(--ui-ink);border-color:#bad3c1}
+ .appbar #preview,dialog button.primary,.preview-bar button.primary{
+  background:var(--ui-accent);color:#fff;border-color:var(--ui-accent);font-weight:600;
+ }
+  .appbar #preview:hover,dialog button.primary:hover,.preview-bar button.primary:hover{background:#165c3b;color:#fff;border-color:#165c3b}
+  .appbar #settings{background:#f2f6f3;color:#465b4b;border-color:transparent}
+  .appbar #settings:hover{background:#e4f2e7;color:#165c3b;border-color:#cde4d2}
+ .appbar button:disabled,.controls button:disabled,#settings-page button:disabled,#birthday-page button:disabled,dialog button:disabled{
+   background:#f2f5f2;color:#67756b;border-color:#dfe8e1;opacity:.45;box-shadow:none;
+ }
+ :is(.appbar,.controls,#settings-page,#birthday-page,dialog,.preview-bar,#birthday-notices) :is(button,input,select,textarea):focus-visible{
+   outline:3px solid #21754e;outline-offset:3px;
+ }
+  .controls{padding:12px;border:1px solid #dfe9e1;border-radius:12px;background:var(--ui-wash);color:var(--ui-ink)}
+ #week-label{font-size:15px;color:var(--ui-ink)}
+ .controls #prev,.controls #next{background:#ffffffa6;border-color:transparent}
+  .controls #today{background:#252c28;color:white;border-color:#252c28}
+  .controls #today:hover{background:#394a3e;border-color:#394a3e}
+  #settings-page,#birthday-page{max-width:1000px;margin:28px auto 40px;padding:32px;background:#fff;border:1px solid #dfe8e1;border-radius:20px;box-shadow:0 12px 40px #203a2607;color:var(--ui-ink)}
+ .settings-heading{padding-bottom:24px;border-bottom:1px solid var(--ui-line)}
+ .settings-heading h1{font-size:28px;letter-spacing:0;color:var(--ui-ink)}
+  #settings-store{margin:24px 0 12px;padding:18px 20px;border-radius:10px;background:var(--ui-wash);color:#365d42;font-weight:600}
+  #settings-page #settings-back,#birthday-page #birthday-back{background:#e8f5ed;color:#1c6241;border-color:#c4dfce}
+  #settings-page #settings-back:hover,#birthday-page #birthday-back:hover{background:#d8eddf;color:#165c3b;border-color:#a9d2b8}
+ #settings-page>.hint,#birthday-page>.hint,#backup-date{color:var(--ui-muted);font-size:13px;line-height:1.8}
+ .settings-menu{display:block;margin-top:24px;border:1px solid var(--ui-line);border-radius:12px;background:#fff}
+ #settings-page .settings-menu button{display:block;width:100%;min-height:68px;padding:16px 52px 16px 22px;border:0;border-bottom:1px solid var(--ui-line);border-radius:0;text-align:left;font-size:16px;font-weight:600;box-shadow:none}
+ #settings-page .settings-menu button:first-child{border-radius:11px 11px 0 0}
+ #settings-page .settings-menu button:last-child{border-bottom:0;border-radius:0 0 11px 11px}
+ #settings-page .settings-menu button::before{content:none}
+ #settings-page .settings-menu button::after{right:22px;color:#789784}
+ #settings-page .settings-menu button:hover{background:#f2faf4;color:#1c6241}
+  dialog{padding:28px;border-radius:18px;border:1px solid #dfe9e1;background:#fff;color:var(--ui-ink);box-shadow:0 24px 80px #183c272b}
+  dialog::backdrop{background:#203a2a55;backdrop-filter:blur(4px)}
+  .dialog-top{margin:-28px -28px 24px;padding:24px 28px;background:var(--ui-wash);border-bottom:1px solid #dfe9e1}
+ .dialog-top h2{font-size:21px;font-weight:700;color:var(--ui-ink)}
+  .dialog-top button{background:#ffffffc9;color:#67756b;border-color:#dfe8e1}
+ dialog .hint,dialog .muted{color:var(--ui-muted);line-height:1.75}
+  dialog .field{color:#465b4b;font-size:14px;gap:9px;margin:18px 0}
+  dialog input,dialog textarea,dialog select{background:#fff;border:1px solid var(--ui-line);border-radius:8px;color:var(--ui-ink);min-height:44px;box-shadow:0 1px 3px #193d2604}
+ dialog input[type=checkbox]{accent-color:var(--ui-accent)}
+ dialog button.danger{background:#fff7f7;color:#a32b39;border-color:#ecd3d7}
+ dialog button.danger:hover{background:#fdecef;color:#8f2032;border-color:#dbaab3}
+ dialog .choices button{border-radius:8px;min-height:52px}
+ dialog .employee-row{border-color:var(--ui-line);padding:14px 0}
+  dialog .employee-row .handle{background:#f1f6f2;color:#76907c;border-color:transparent}
+ dialog .employee-row.drop-target{border-top-color:var(--ui-accent)}
+  dialog .fixed-setting,.backup-section{background:#f9fcf9;border-color:var(--ui-line);border-radius:12px}
+ dialog .fixed-setting legend,.backup-section h3{color:var(--ui-ink)}
+  dialog .weekday-options label{border-color:var(--ui-line);color:#67756b}
+  dialog .weekday-options label:has(input:checked){background:#e8f5ed;color:#165c3b;border-color:#add7bb}
+ dialog .weekday-options input{accent-color:var(--ui-accent);min-height:0}
+ dialog .actions{padding-top:18px;border-top:1px solid var(--ui-line);margin-top:24px}
+ dialog hr{border-color:var(--ui-line)}
+ .backup-summary{color:var(--ui-muted)}
+  #birthday-notices{background:var(--ui-wash);border-color:#cfe4d5;color:#365d42}
+ .birthday-gift-section{border-color:var(--ui-line);border-radius:12px;padding:22px}
+ .birthday-gift-heading h2{color:var(--ui-ink)}
+ .birthday-gift-row{border-color:var(--ui-line)}
+ .birthday-gift-row input[type=checkbox]{accent-color:var(--ui-accent)}
+  .birthday-gift-date{color:#165c3b}
+ .birthday-gift-store,.birthday-gift-status,#birthday-gift-summary{color:var(--ui-muted)}
+  body.print-mode:not(.print-layout){background:#f0f4f1}
+ .preview-toolbar{border-bottom-color:var(--ui-line);padding:14px 24px}
+ .preview-toolbar h1{color:var(--ui-ink)}
+  .preview-meta{background:var(--ui-wash);padding:14px 24px 0;color:#465b4b}
+ .preview-meta small{color:var(--ui-muted)}
+ @media(max-width:1050px){#settings-page,#birthday-page{margin:20px 16px 32px}}
+ @media(max-width:600px){
+  .appbar{padding:12px;gap:10px}.appbar .brand #store{font-size:16px;min-width:150px}
+  .controls{padding:10px}.week-nav{gap:8px}
+  #settings-page,#birthday-page{margin:14px 12px 24px;padding:20px;border-radius:14px}
+  .settings-heading{align-items:flex-start;flex-wrap:wrap;gap:12px;padding-bottom:18px}
+  .settings-heading h1{font-size:23px}
+  dialog{padding:20px}.dialog-top{margin:-20px -20px 20px;padding:20px}
+  .preview-toolbar{padding:12px}.preview-meta{padding:12px 12px 0}
+  .birthday-gift-section{padding:14px}
+ }
+ @media(prefers-reduced-motion:reduce){
+  :is(.appbar,.controls,#settings-page,#birthday-page,dialog,.preview-bar,#birthday-notices) button{transition:none}
+ }
+}
+
+@media screen{
+ /* Keep the preview visible while its source paper is measured behind it. */
+ body.print-mode.print-layout .preview-bar{display:grid!important;grid-template-rows:auto auto minmax(0,1fr);position:fixed;inset:0;z-index:1000;width:100%;height:100dvh;min-height:320px;background:#f0f4f1}
+ .preview-actions{display:flex;justify-self:end;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+ .preview-pdf-link{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 15px;border:1px solid var(--ui-line);border-radius:8px;background:#fff;color:var(--ui-ink);font-weight:600;text-decoration:none;white-space:nowrap}
+ .preview-pdf-link:hover{background:#f2faf4;border-color:#bad3c1}
+ .preview-pdf-link.primary{background:var(--ui-accent);color:#fff;border-color:var(--ui-accent)}
+ .preview-pdf-link:focus-visible{outline:3px solid #21754e;outline-offset:3px}
+ .preview-pdf-link[hidden],.preview-actions button[hidden]{display:none}
+ @media(max-width:600px){.preview-actions{gap:5px}.preview-pdf-link{min-height:40px;padding:8px;font-size:13px}}
+}
+
+/* iPhone: place the date above a single row of week navigation controls. */
+@media screen and (max-width:600px){
+ .controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.35fr) 44px;gap:8px 6px;align-items:center}
+ .controls .week-nav{display:contents}
+ .controls #week-label{grid-column:1/-1;grid-row:1;justify-self:center;padding:0;white-space:nowrap;font-size:clamp(12px,3.4vw,15px)}
+ .controls #prev{grid-column:1;grid-row:2}
+ .controls #next{grid-column:2;grid-row:2}
+ .controls #today{grid-column:3;grid-row:2}
+ .controls .store-control{grid-column:4;grid-row:2;display:flex;justify-content:flex-end;margin-left:0;min-width:0}
+ .controls :is(#prev,#next,#today){width:100%;padding:8px 3px;font-size:clamp(11px,3.1vw,13px);white-space:nowrap;text-align:center}
+ .controls .undo-button{flex:none;width:44px;height:44px}
+}
+
+/* Keep the return control at the upper left on every subpage. */
+@media screen{
+ #settings-page .settings-heading,#birthday-page .settings-heading{justify-content:flex-start}
+ #settings-page .settings-heading>button,#birthday-page .settings-heading>button{flex:none;white-space:nowrap}
+  @media(max-width:600px), (orientation:landscape) and (max-height:500px) and (max-width:950px) and (pointer:coarse){
+  .preview-toolbar{grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto;gap:5px;padding:8px}
+  .preview-toolbar>button:first-child{grid-column:1;grid-row:1;white-space:nowrap}
+  .preview-toolbar>h1{grid-column:2;grid-row:1;justify-self:center;white-space:nowrap;font-size:13px}
+  .preview-toolbar>.preview-actions,.preview-toolbar>button:last-child:not(:first-child){grid-column:3;grid-row:1;justify-self:end}
+  .preview-toolbar .preview-actions{flex-wrap:nowrap;gap:4px}
+  .preview-toolbar :is(button,.preview-pdf-link){min-height:44px;padding:6px;font-size:11px;white-space:nowrap}
+  .preview-toolbar .preview-actions :is(button,.preview-pdf-link){width:44px}
+  .preview-toolbar :is(button,.preview-pdf-link) .preview-label-full{display:none}
+  .preview-toolbar :is(button,.preview-pdf-link) .preview-label-compact{display:inline-flex;align-items:center;gap:3px}
+  .preview-toolbar .preview-icon{width:23px;height:23px;flex:none}
+  .preview-toolbar>button:first-child{width:44px;justify-content:center}
+  @media(max-width:360px){
+   .preview-toolbar h1 .preview-label-full{display:none}
+   .preview-toolbar h1 .preview-label-compact{display:inline}
+  }
+ }
+}
+
+
+/* v71: page navigation lives beside the store selector in the shared app bar. */
+.appbar{justify-content:flex-start}
+.appbar-context{display:flex;align-items:center;gap:10px;min-width:0}
+.appbar-context .week-nav{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
+.appbar-context #week-label{white-space:nowrap;font-size:14px;color:var(--ui-ink)}
+.appbar-context #prev,.appbar-context #next{background:#ffffffa6;border-color:transparent}
+.appbar-context #today{background:#252c28;color:#fff;border-color:#252c28}
+.appbar-context #today:hover{background:#394a3e;border-color:#394a3e}
+.appbar #settings-back{background:#e8f5ed;color:#1c6241;border-color:#c4dfce;white-space:nowrap}
+.appbar #settings-back:hover{background:#d8eddf;color:#165c3b;border-color:#a9d2b8}
+.appbar nav{margin-left:auto}
+@media(max-width:700px){
+ .appbar{align-items:center}
+ .appbar-context{order:3;width:100%;overflow-x:auto;padding-bottom:1px}
+ .appbar-context.settings-context{order:initial;width:auto;overflow:visible;padding-bottom:0}
+ .appbar-context .week-nav{width:max-content;min-width:100%}
+ .appbar-context #week-label{display:none}
+ .appbar-context :is(#prev,#next,#today,#copy-week){min-height:40px;padding:8px 10px;font-size:12px}
+ .appbar-context #settings-back{width:auto;padding-left:10px;padding-right:10px}
+}
+
+
+/* v73: settings header controls share the same vertical position and height. */
+.appbar .brand{display:flex;align-items:center}
+.appbar .brand #store{height:44px;min-height:44px}
+.appbar-context.settings-context{height:44px;align-items:center}
+.appbar-context.settings-context #settings-back{
+ height:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;
+ margin:0;
+}
+.appbar-context #settings-back .settings-back-icon{display:none}
+
+/* Phone: store and six actions share one compact row. */
+.appbar .mobile-nav-icon{display:none}
+@media screen and (max-width:600px), screen and (orientation:landscape) and (max-height:500px) and (max-width:950px) and (pointer:coarse){
+ .appbar{display:grid;grid-template-columns:minmax(0,1fr) repeat(6,44px);gap:4px;padding:8px}
+ .appbar .brand{grid-column:1;grid-row:1;min-width:0;width:100%}
+ .appbar:has(#header-week-nav:not([hidden])) .brand #store{width:100%;min-width:0;max-width:100%;padding:8px 2px 8px 4px;font-size:12px}
+ .appbar nav{display:contents}
+ .appbar #settings{grid-column:7;grid-row:1;justify-self:end;width:44px;height:44px;padding:8px}
+ .appbar-context{grid-column:2/6;grid-row:1;order:initial;width:100%;overflow:visible;padding:0}
+ .appbar-context .week-nav{display:grid;grid-template-columns:repeat(4,44px);gap:4px;width:100%;min-width:0}
+ .appbar-context #week-label{display:none}
+ .appbar-context :is(#prev,#next,#today,#copy-week),.appbar #preview{width:100%;height:44px;min-height:44px;padding:8px;display:inline-flex;align-items:center;justify-content:center}
+ .appbar-context .week-nav[hidden],.appbar #preview[hidden]{display:none}
+ .appbar #preview{grid-column:6;grid-row:1;background:#e8f5ed;color:#1c6241;border-color:#64ad7f}
+ .appbar #preview:hover{background:#d8eddf;color:#165c3b;border-color:#4b9868}
+ .appbar :is(#prev,#next,#today,#copy-week,#preview) .nav-label{display:none}
+ .appbar :is(#prev,#next,#today,#copy-week,#preview) .mobile-nav-icon{display:block;width:22px;height:22px;flex:none}
+ .appbar-context #today{background:#e8f5ed;color:#1c6241;border-color:#64ad7f}
+ .appbar-context #today:hover{background:#d8eddf;color:#165c3b;border-color:#4b9868}
+ .appbar:has(#header-week-nav[hidden]){display:flex;gap:10px;padding:12px}
+ .appbar:has(#header-week-nav[hidden]) .brand{width:auto;flex:none}
+ .appbar-context.settings-context{width:auto}
+ .appbar-context.settings-context #settings-back{width:44px;min-width:44px;padding:8px}
+ .appbar-context.settings-context #settings-back .settings-back-label{display:none}
+ .appbar-context.settings-context #settings-back .settings-back-icon{display:block;width:22px;height:22px;flex:none}
+ .appbar-context:not(.settings-context):has(#header-week-nav[hidden]){display:none}
+}
+
+
+/* v79: iPad employee date picker stays inside the employee dialog. */
+.ipad-date-control{display:grid;width:100%}
+.ipad-date-trigger{
+ width:100%;min-height:44px;text-align:center;font-weight:400;
+ background:#fff!important;color:var(--ui-ink,#252c28)!important;border:1px solid var(--ui-line,#d8e4da)!important;
+}
+.ipad-date-trigger.empty{color:#839087!important}
+#editor.ipad-date-picker-open{position:relative;overflow:hidden}
+.ipad-date-picker-overlay{
+ position:absolute;inset:0;z-index:30;display:grid;place-items:center;padding:16px;
+ background:#203a2a66;backdrop-filter:blur(3px);border-radius:inherit;
+}
+.ipad-date-picker{
+ width:min(430px,100%);max-height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto;
+ overflow:hidden;background:#fff;border:1px solid var(--ui-line,#d8e4da);border-radius:16px;
+ box-shadow:0 18px 50px #14251a33;
+}
+.ipad-date-picker-header{
+ display:grid;grid-template-columns:48px minmax(0,1fr) 48px;align-items:center;gap:8px;
+ padding:12px 14px;border-bottom:1px solid var(--ui-line,#d8e4da);background:var(--ui-wash,#f3f8f4);
+}
+.ipad-date-picker-header button{min-height:44px;padding:0}
+.ipad-date-picker-title{text-align:center;font-size:18px}
+.ipad-date-picker-year-month{display:flex;align-items:center;justify-content:center;gap:5px;min-width:0}
+.ipad-date-picker-year-month input{width:86px;min-width:0;min-height:44px;padding:6px 4px;text-align:center;font-size:16px}
+.ipad-date-picker-year-month select{width:75px;min-height:44px;padding:6px 4px;font-size:16px}
+.ipad-date-picker-body{min-height:0;overflow:auto;padding:12px 14px}
+.ipad-date-picker-weekdays,.ipad-date-picker-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.ipad-date-picker-weekdays{margin-bottom:6px;text-align:center;color:#6c7b70;font-size:13px}
+.ipad-date-picker-weekdays span{padding:6px 0}
+.ipad-date-picker-blank{min-height:44px}
+.ipad-date-picker-day{min-width:0;min-height:44px;padding:0;border-color:transparent!important;box-shadow:none!important}
+.ipad-date-picker-day.today{border-color:#a7cbb2!important}
+.ipad-date-picker-day.selected{background:#1d6f49!important;color:#fff!important;border-color:#1d6f49!important}
+.ipad-date-picker-actions{
+ display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;
+ padding:12px 14px;border-top:1px solid var(--ui-line,#d8e4da);background:#fff;
+}
+.ipad-date-picker-actions button{min-height:44px}
+.ipad-date-picker-actions button:nth-child(2){justify-self:end}
+.ipad-date-picker-actions .primary{width:48px;padding:0;font-size:22px}
+
+/* Employee names keep their base size; time annotations use smaller text. */
+td.employee-slot button{display:flex;align-items:center;justify-content:center}
+.employee-caption{display:inline-flex;flex:none;align-items:baseline;white-space:nowrap;line-height:1.1}
+.employee-name,.employee-time{flex:none;white-space:nowrap}
+
+/* iPad の補助操作は、緑の枠と淡い緑の背景で揃える。 */
+@media screen{
+ html.ipad-device .appbar-context #today,
+ html.ipad-device .preview-toolbar>button:first-child,
+ html.ipad-device .preview-pdf-link{
+  background:#e8f5ed;color:#1c6241;border-color:#64ad7f;
+ }
+ html.ipad-device .appbar-context #today:hover,
+ html.ipad-device .preview-toolbar>button:first-child:hover,
+ html.ipad-device .preview-pdf-link:hover{
+  background:#d8eddf;color:#165c3b;border-color:#4b9868;
+ }
+}
+
+
+/* v105: iPad training editor spacing and bottom-right actions. */
+.training-employee-change{margin-top:18px}
+.extra-ipad-actions{
+ display:flex;
+ justify-content:flex-end;
+ align-items:center;
+ gap:10px;
+ margin-top:24px;
+}
+.extra-ipad-actions button{margin:0}
+
+
+/* v112: keep the thin horizontal shift-row rules visible on phone Safari. */
+@media screen and (max-width:600px), screen and (orientation:landscape) and (max-height:500px) and (max-width:950px) and (pointer:coarse){
+ #schedule tbody tr:nth-child(5n+2)>td.slot,
+ #schedule tbody tr:nth-child(5n+3)>td.slot,
+ #schedule tbody tr:nth-child(5n+4)>td.slot{
+  border-top:1px solid #bbb;
+ }
+}
+
+/* v136: the A4 preview iframe is wider than a phone viewport, so retain the same
+   thin shift-row rules when the preview was opened from a phone. */
+.phone-print-preview body.print-layout #schedule tbody tr:nth-child(5n+2)>td.slot,
+.phone-print-preview body.print-layout #schedule tbody tr:nth-child(5n+3)>td.slot,
+.phone-print-preview body.print-layout #schedule tbody tr:nth-child(5n+4)>td.slot{
+ border-top:1px solid #bbb;
+}
+
+/* Employee list retirement tabs */
+.employee-list-tabs{display:flex;gap:8px;margin:18px 0 10px;border-bottom:1px solid var(--ui-line,#dfe8e1);padding-bottom:8px}
+.employee-list-tabs button{min-height:40px;padding:8px 14px;border-radius:999px}
+.employee-list-tabs button.active{background:#e8f5ed;color:#165c3b;border-color:#add7bb;font-weight:700}
+.retired-employee-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;align-items:center;padding:14px 0;border-top:1px solid var(--ui-line,#dfe8e1)}
+.retired-employee-row:first-child{border-top:0}
+.retired-employee-person{font-weight:700;overflow-wrap:anywhere}
+.retired-employee-date,.retired-employee-meta{font-size:13px;color:var(--ui-muted,#64748b);white-space:nowrap}
+@media(max-width:600px){.retired-employee-row{grid-template-columns:minmax(0,1fr) auto}.retired-employee-meta{grid-column:1/3}.employee-list-tabs button{flex:1}}
+
+
+
+/* v128: narrow phones use two app-bar rows so the store name remains readable. */
+@media screen and (max-width:360px){
+ .appbar:has(#header-week-nav:not([hidden])){
+  grid-template-columns:minmax(0,1fr) 44px 44px;
+  grid-template-rows:44px 44px;
+  gap:4px;
+ }
+ .appbar:has(#header-week-nav:not([hidden])) .brand{grid-column:1;grid-row:1;min-width:0;width:100%}
+ .appbar:has(#header-week-nav:not([hidden])) .brand #store{width:100%;min-width:0;max-width:100%;font-size:13px;padding-left:8px;padding-right:24px}
+ .appbar:has(#header-week-nav:not([hidden])) #preview{grid-column:2;grid-row:1}
+ .appbar:has(#header-week-nav:not([hidden])) #settings{grid-column:3;grid-row:1}
+ .appbar:has(#header-week-nav:not([hidden])) .appbar-context{grid-column:1/4;grid-row:2;width:100%;min-width:0}
+ .appbar:has(#header-week-nav:not([hidden])) .appbar-context .week-nav{grid-template-columns:repeat(4,minmax(0,1fr));width:100%;min-width:0}
+ .appbar:has(#header-week-nav:not([hidden])) .appbar-context :is(#prev,#next,#today,#copy-week){width:100%;min-width:0}
+}
+
+.cloud-sync-alert{margin:8px 0 12px;padding:10px 12px;border:1px solid #c9b77a;border-radius:8px;background:#fffaf0;color:#654f16;font-size:13px;line-height:1.6}
+
+/* Auto-finalized weekly shifts: screen-only controls and changed cells. */
+#schedule .post-confirm-change{background:#fff0b7!important}
+#schedule .post-confirm-change button{background:transparent}
+body.print-layout #schedule .post-confirm-change{background:transparent!important}
+@media print{#schedule .post-confirm-change{background:transparent!important}}
+
+/* v173: confirmed label beside the store name on the editing screen only. */
+.paper-store-heading{display:inline-flex;align-items:baseline;gap:8px;min-width:0}
+#week-confirm-status{font-size:11px;font-weight:500;line-height:1.2;color:#64748b;white-space:nowrap}
+#week-confirm-status[hidden]{display:none!important}
+/* A secondary action appears only inside the editor for the selected changed cell. */
+.cell-highlight-action{display:flex;justify-content:flex-end;margin:0 0 12px}
+.cell-highlight-action button{min-height:44px;font-size:14px}
+body.print-layout .paper-store-heading{display:contents}
+body.print-layout #week-confirm-status{display:none!important}
+@media print{#week-confirm-status{display:none!important}.paper-store-heading{display:contents}}
+
+
+/* Employee management: separate retired staff view (screen/dialog only). */
+@media screen{dialog .employee-retired-nav{display:block;min-height:40px;margin:0 0 12px auto}dialog .employee-retired-back{margin-bottom:12px}dialog .employee-retirement-date{display:block;font-size:12px;margin-top:5px}}
+
+/* Birthday notices: opening dialog, kept separate from the printable shift sheet. */
+#birthday-notices.birthday-popup{position:fixed;inset:0;margin:auto;width:min(540px,calc(100vw - 32px));max-height:min(85dvh,700px);overflow-y:auto;padding:22px 24px;border:1px solid #d2e2d7;border-radius:16px;background:#fff;color:#2f4b3b;box-shadow:0 24px 80px #172b3840}
+#birthday-notices.birthday-popup::backdrop{background:#12273788;backdrop-filter:blur(2px)}
+#birthday-notices.birthday-popup .birthday-popup-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+#birthday-notices.birthday-popup h2{font-size:18px;margin:0}
+#birthday-notices.birthday-popup .birthday-popup-close{width:38px;min-height:38px;flex-shrink:0;padding:0;font-size:22px;border-radius:8px}
+#birthday-notices.birthday-popup .birthday-notice{align-items:center;gap:12px;padding:12px 0;border-top:1px solid #e6eeea}
+#birthday-notices.birthday-popup .birthday-notice span{flex:1;min-width:0;overflow-wrap:anywhere}
+#birthday-notices.birthday-popup .birthday-notice button{min-height:40px}
+#birthday-notices.birthday-popup .birthday-popup-actions{display:flex;justify-content:flex-end;margin-top:16px}
+@media(max-width:600px){#birthday-notices.birthday-popup{padding:18px}#birthday-notices.birthday-popup .birthday-notice{align-items:stretch;flex-direction:column}#birthday-notices.birthday-popup .birthday-notice button{align-self:flex-end}}
+
+.employee-view-store-info{overflow-wrap:anywhere;margin-top:12px}
+.employee-view-store-info p{margin:6px 0}
+
+/* Encryption candidate: block access to the manager while locked or committing. */
+body.vault-locked > :not(#vault-gate){visibility:hidden!important}
+.vault-gate{max-width:min(420px,calc(100vw - 32px));padding:24px;border:1px solid #b9c8c6;border-radius:14px;background:#fff;color:#173c3b;text-align:left;box-shadow:0 12px 36px #0003}
+.vault-gate::backdrop{background:rgba(20,43,43,.5)}
+.vault-gate h2{font-size:20px;margin:0 0 12px}.vault-gate p{margin:0 0 12px}.vault-gate input{width:100%;box-sizing:border-box;padding:10px;margin-bottom:12px}.vault-gate button{padding:9px 14px}.vault-gate [hidden]{display:none!important}
+
+@media print{body.vault-locked > *,body.vault-pending > *{visibility:hidden!important}}

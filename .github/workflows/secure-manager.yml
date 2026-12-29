@@ -32,6 +32,7 @@ jobs:
           npx playwright test --config=playwright.encrypted.config.mjs
           node tests/encrypted-manager-browser.mjs
           node tests/encrypted-manager-offline.mjs
+          node tests/biometric-browser.mjs
           node tests/encrypted-auth-browser.mjs
           node tests/secure-sync-browser.mjs
       - name: Production mode with intercepted fictional endpoint

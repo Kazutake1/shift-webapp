@@ -545,7 +545,7 @@ function openCloudSync(){
  actions.append(login);body.append(error,actions);
 }
 $('#cloud-sync').onclick=openCloudSync;
-const lockButton=button('ロック',()=>protectedSession.lock());lockButton.id='vault-lock';document.querySelector('.appbar').append(lockButton);
+const lockButton=button('ロック',()=>protectedSession.lock());lockButton.id='vault-lock';lockButton.setAttribute('aria-label','ロック');document.querySelector('#settings-page .settings-menu').append(lockButton);
 $('#store').onchange=e=>selectStore(e.target.value);
 let previewObserver=null;
 function closePreview(){

@@ -23,15 +23,27 @@ test('invalid format and missing values stop before network',async()=>{
 });
 test('inactive or unverified token stops before Worker endpoints',async()=>{
  for(const response of [res(401,{errors:[{code:10000,message:'never-print-this'}]}),res(200,{success:true,result:{status:'disabled'}}),res(200,{})]){
-  const f=fixture([response]);assert.equal(await f.run(),false);assert.equal(f.calls.length,1);assert.doesNotMatch(f.logs.join(' '),/never-print-this/);
+  const f=fixture([response,res(401)]);assert.equal(await f.run(),false);assert.equal(f.calls.length,2);assert.doesNotMatch(f.logs.join(' '),/never-print-this/);
  }
 });
 test('active token with scoped endpoint denied is diagnosed without returning response data',async()=>{
- const f=fixture([res(200,active),res(401,{errors:[{code:10000,message:'never-print-this'}]}),res(403,{errors:[{code:10000,message:'never-print-this'}]})]);
- assert.equal(await f.run(),false);assert.equal(f.calls.length,3);
+ const f=fixture([res(200,active),res(401,{errors:[{code:10000,message:'never-print-this'}]}),res(403,{errors:[{code:10000,message:'never-print-this'}]}),res(200)]);
+ assert.equal(await f.run(),false);assert.equal(f.calls.length,4);
  assert.match(f.logs.join(' '),/active.*settings: HTTP 401 codes 10000.*service: HTTP 403 codes 10000/);
  assert.doesNotMatch(f.logs.join(' '),/never-print-this/);
 });
 test('network failure cannot publish and never prints thrown request data',async()=>{
- const f=fixture([]);assert.equal(await f.run(),false);assert.equal(f.calls.length,1);assert.doesNotMatch(f.logs.join(' '),/never-print-this/);
+ const f=fixture([]);assert.equal(await f.run(),false);assert.equal(f.calls.length,2);assert.doesNotMatch(f.logs.join(' '),/never-print-this/);
+});
+
+test('account verification rejection checks official user token endpoint, not unrelated resources',async()=>{
+ const f=fixture([res(401,{errors:[{code:1000}]}),res(200,active),res(200),res(200)]);
+ assert.equal(await f.run(),true);assert.equal(f.calls.length,4);
+ assert.equal(f.calls[1].url,'https://api.cloudflare.com/client/v4/user/tokens/verify');
+ assert.match(f.logs.join(' '),/Account token: HTTP 401 not verified codes 1000.*User token: HTTP 200 active/);
+});
+test('modern endpoint is diagnostic only and never bypasses rejected legacy preflight',async()=>{
+ const f=fixture([res(200,active),res(401),res(401),res(200)]);
+ assert.equal(await f.run(),false);assert.equal(f.calls[3].url.endsWith('/workers/workers/shift-manager-jp'),true);
+ assert.match(f.logs.join(' '),/Target Worker modern API: HTTP 200/);
 });

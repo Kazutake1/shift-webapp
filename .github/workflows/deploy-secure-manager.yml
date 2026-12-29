@@ -54,6 +54,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$CLOUDFLARE_ACCOUNT_ID" && test -n "$CLOUDFLARE_API_TOKEN" || { echo "Scoped Cloudflare credentials are not configured."; exit 1; }
+          node scripts/cloudflare-auth-check.mjs
           "$RUNNER_TEMP/shift-wrangler/node_modules/.bin/wrangler" deploy --config wrangler.jsonc --keep-vars
       - name: Verify released assets and headers at the existing URL
         run: node scripts/verify-cloudflare-public.mjs

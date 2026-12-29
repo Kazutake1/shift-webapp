@@ -24,7 +24,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm audit --audit-level=moderate
       - run: npm run check && npm run lint
-      - run: node --test tests/regression.test.mjs tests/employee-view.test.mjs tests/encrypted-auth.test.mjs tests/encrypted-bridge.test.mjs tests/migration-guard.test.mjs tests/secure-sync.test.mjs tests/cloudflare-ci-gate.test.mjs
+      - run: node --test tests/regression.test.mjs tests/employee-view.test.mjs tests/encrypted-auth.test.mjs tests/encrypted-bridge.test.mjs tests/migration-guard.test.mjs tests/secure-sync.test.mjs tests/cloudflare-ci-gate.test.mjs tests/cloudflare-auth-check.test.mjs
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run build:cloudflare
       - name: Browser regression and offline

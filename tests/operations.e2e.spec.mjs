@@ -2288,6 +2288,17 @@ test('従業員閲覧は初期OFFで設定を開いても既存データや外�
   await expect(page.getByText('連携：OFF',{exact:true})).toHaveText('連携：OFF');
   await expect(page.getByLabel('公開担当パスワード')).toHaveValue('');
   await expect(page.getByRole('button',{name:'接続確認'})).toBeVisible();
+  const selected=JSON.parse(before).stores.find(store=>store.id===JSON.parse(before).activeStoreId);
+  const info=page.locator('#employee-view-store-info');
+  const check=page.getByRole('button',{name:'店舗IDを確認'});
+  await expect(info).toBeHidden();
+  await check.click();
+  await expect(check).toHaveAttribute('aria-expanded','true');
+  await expect(info).toHaveText(`店舗名：${selected.store}店舗ID：${selected.id}`);
+  expect(await page.locator('#editor').evaluate(e=>e.scrollWidth<=e.clientWidth+1)).toBe(true);
+  await check.click();
+  await expect(info).toBeHidden();
+  await expect(info).toBeEmpty();
   expect(await page.locator('#editor').evaluate(e=>e.scrollWidth<=e.clientWidth+1)).toBe(true);
   await page.locator('#close').click();
   await page.locator('#settings-back').click();
@@ -2349,4 +2360,39 @@ test('従業員閲覧は接続設定と認証失敗を区別し、保存状態�
  await expect(password).toHaveValue('');expect(authCalls).toBe(1);expect(writeCalls).toBe(0);
  expect(await page.evaluate(key=>localStorage.getItem(key),STORAGE_KEY)).toBe(before);
  expect(await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage]))).not.toContain('fictional-password');
+});
+
+test('店舗IDの確認は店名変更と別店舗への切替に追従してデータを変更しない',async({page})=>{
+ const external=[];
+ await page.route('**/*',route=>{
+  if(new URL(route.request().url()).origin==='http://127.0.0.1:4173')return route.continue();
+  external.push(route.request().url());return route.abort();
+ });
+ await openApp(page);
+ const first=await savedRoot(page),firstId=first.activeStoreId;
+ await page.locator('#settings').click();
+ await page.locator('#stores').click();
+ await page.getByLabel('新しい店舗の店名').fill('架空確認店舗');
+ await page.getByRole('button',{name:'店舗を追加',exact:true}).click();
+ const createdId=(await savedRoot(page)).activeStoreId;
+ await page.locator('#stores').click();
+ await page.getByLabel('選択中の店名').fill('架空改名店舗');
+ page.once('dialog',dialog=>dialog.accept());
+ await page.getByRole('button',{name:'店名を変更',exact:true}).click();
+ const after=await savedRoot(page),secondId=after.activeStoreId;
+ expect(secondId).toBe(createdId);
+ expect(secondId).not.toBe(firstId);
+ await page.locator('#employee-view').click();
+ await page.getByRole('button',{name:'店舗IDを確認'}).click();
+ await expect(page.locator('#employee-view-store-info')).toHaveText(`店舗名：架空改名店舗店舗ID：${secondId}`);
+ await page.locator('#close').click();
+ expect(await savedRoot(page)).toEqual(after);
+ await page.locator('#settings-back').click();
+ await page.locator('#store').selectOption(firstId);
+ await page.locator('#settings').click();
+ await page.locator('#employee-view').click();
+ await expect(page.locator('#employee-view-store-info')).toBeEmpty();
+ await page.getByRole('button',{name:'店舗IDを確認'}).click();
+ await expect(page.locator('#employee-view-store-info')).toHaveText(`店舗名：${first.stores.find(store=>store.id===firstId).store}店舗ID：${firstId}`);
+ expect(external).toEqual([]);
 });

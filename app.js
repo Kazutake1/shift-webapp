@@ -427,6 +427,17 @@ function openEmployeeView(){
  const selected=stateManager.getRoot().activeStoreId;
  body.append(el('p',{},'対象店舗：'+stateManager.getState().store));
  body.append(el('p',{},'閲覧用店舗コード：'+pilotCode));
+ const result=el('div',{id:'employee-view-store-info',class:'employee-view-store-info','aria-live':'polite'});
+ result.hidden=true;
+ const idCheck=button('店舗IDを確認',()=>{
+  if(!result.hidden){result.hidden=true;result.replaceChildren();idCheck.setAttribute('aria-expanded','false');return;}
+  const selected=stateManager.getState();
+  result.replaceChildren(el('p',{},`店舗名：${selected.store}`),el('p',{},`店舗ID：${selected.id}`));
+  result.hidden=false;idCheck.setAttribute('aria-expanded','true');
+ });
+ idCheck.setAttribute('aria-controls',result.id);idCheck.setAttribute('aria-expanded','false');
+ $('#editor').addEventListener('close',()=>{result.hidden=true;result.replaceChildren();idCheck.setAttribute('aria-expanded','false');},{once:true});
+ body.append(idCheck,result);
  const password=el('input',{type:'password',autocomplete:'current-password',minlength:'8',required:''});
  const status=el('p',{role:'status','aria-live':'polite'});if(production){status.textContent=employeeViewMessage;employeeViewStatus=status;}
  $('#editor').addEventListener('close',()=>{password.value='';if(employeeViewStatus===status)employeeViewStatus=null;},{once:true});

@@ -1,6 +1,7 @@
 import {APP_MODE} from './supabase-config.js';
 const production=APP_MODE==='production';
 import {secureSession} from './secure-session.js';
+import {createBiometricSettings} from './biometric-settings.js';
 const protectedSession=secureSession();
 import {createBirthdayUi} from './birthday-ui.js';
 import {holidayYears} from './holidays.js';
@@ -545,7 +546,9 @@ function openCloudSync(){
  actions.append(login);body.append(error,actions);
 }
 $('#cloud-sync').onclick=openCloudSync;
-const lockButton=button('ロック',()=>protectedSession.lock());lockButton.id='vault-lock';lockButton.setAttribute('aria-label','ロック');document.querySelector('#settings-page .settings-menu').append(lockButton);
+const biometricSettings=createBiometricSettings({openDialog,el,button,field,storage:protectedSession.storage,editor:$('#editor')});
+const bioButton=button('端末の本人確認',()=>{void biometricSettings.open();});bioButton.id='vault-biometric';
+const lockButton=button('ロック',()=>protectedSession.lock());lockButton.id='vault-lock';lockButton.setAttribute('aria-label','ロック');document.querySelector('#settings-page .settings-menu').append(bioButton,lockButton);
 $('#store').onchange=e=>selectStore(e.target.value);
 let previewObserver=null;
 function closePreview(){

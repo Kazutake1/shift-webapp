@@ -655,3 +655,9 @@ body.vault-locked > :not(#vault-gate){visibility:hidden!important}
 .vault-gate h2{font-size:20px;margin:0 0 12px}.vault-gate p{margin:0 0 12px}.vault-gate input{width:100%;box-sizing:border-box;padding:10px;margin-bottom:12px}.vault-gate button{padding:9px 14px}.vault-gate [hidden]{display:none!important}
 
 @media print{body.vault-locked > *,body.vault-pending > *{visibility:hidden!important}}
+
+/* Optional device unlock: retain the existing settings list and password gate. */
+.vault-gate #vault-biometric-unlock{display:block;width:100%;min-height:44px;margin-top:12px}
+.device-unlock-status{font-weight:600;margin:0 0 14px}
+.device-unlock-panel .actions button{min-height:44px}
+@media(max-width:600px){.device-unlock-panel .actions{flex-wrap:wrap}.device-unlock-panel .actions button{flex:1 1 auto}}

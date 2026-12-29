@@ -23,6 +23,9 @@ export async function openVault(password,{createValues}={}){
  const old=await readRecord();let salt,key,revision,values,baselineRecord=old;
  if(old){checkRecord(old);salt=old.salt;key=await derive(password,salt);values=await unseal(old,key);revision=old.revision;}
  else{if(!createValues)throw Error('NO_VAULT');salt=random(16);key=await derive(password,salt);values=validateValues(copy(createValues));const envelope=await seal(values,key,salt,1);revision=await commitRecord(envelope,null);baselineRecord=envelope;}
+ return makeVaultHandle(key,salt,revision,values,baselineRecord);
+}
+function makeVaultHandle(key,salt,revision,values,baselineRecord){
  let alive=true;
  return {get values(){if(!alive)throw Error('LOCKED');return copy(values);},get revision(){return revision;},async save(next,options){if(!alive)throw Error('LOCKED');const snapshot=validateValues(copy(next));const expected=revision,record=await seal(snapshot,key,salt,expected+1);if(!alive)throw Error('LOCKED');const previousValues=copy(values);const auth=parseAuthRecord(previousValues[authRecordKey]);let previousRecord=null;if(auth){previousValues[authRecordKey]=JSON.stringify({owner:auth.owner,phase:'signed-out'});previousRecord=await seal(previousValues,key,salt,expected);}if(!alive)throw Error('LOCKED');const result=await commitRecord(record,baselineRecord,{...options,previousRecord});revision=result;baselineRecord=record;values=snapshot;return result;},async assertCurrent(){return alive&&sameRecord(await readRecord(),baselineRecord);},close(){alive=false;key=null;values=null;}};
 }
@@ -38,3 +41,56 @@ export function createDurableStorage(vault,{onPending=()=>{},onCommitted=()=>{},
 }
 export function memoryStorage(){const values=new Map();return {getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,String(v)),removeItem:k=>values.delete(k),clear:()=>values.clear()};}
 export const vaultDatabaseName=DB;
+
+// Device unlock: additive PRF-wrapped credential metadata only. The existing password format, KDF parameters,
+// encrypted active/previous envelopes and normal openVault path remain unchanged.
+const BIO='device-unlock-prf-v1';
+export async function prepareVaultKey(password){
+ const old=await readRecord();checkRecord(old);
+ if(typeof password!=='string'||password.length<12)throw Error('INVALID_PASSPHRASE');
+ const p=enc.encode(password);let raw;
+ try{
+  const material=await crypto.subtle.importKey('raw',p,'PBKDF2',false,['deriveBits']);
+  raw=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:old.salt,iterations:ITERATIONS},material,256));
+  const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+  await unseal(old,key);
+  if(!sameRecord(await readRecord(),old))throw Error('REVISION_CONFLICT');
+  return {raw,active:old};
+ }catch(err){raw?.fill(0);throw err;}finally{p.fill(0);}
+}
+export async function openVaultWithRawKey(raw,salt){
+ const old=await readRecord();checkRecord(old);
+ if(!(raw instanceof Uint8Array)||raw.length!==32||!bytesEqual(old.salt,salt))throw Error('VAULT_MISMATCH');
+ const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);
+ const values=await unseal(old,key);
+ if(!sameRecord(await readRecord(),old))throw Error('REVISION_CONFLICT');
+ return makeVaultHandle(key,old.salt,old.revision,values,old);
+}
+export const readBiometricRecord=()=>readRecord(BIO);
+// For malformed metadata, a passphrase-confirmed deletion may remove only
+// the malformed auxiliary record; it must never delete a valid replacement.
+const bioFields=['version','rpId','origin','id','spki','vaultSalt','prfInput','iv','wrappedKey'];
+function bioStamp(v){
+ if(v===null)return 'null';
+ if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).length!==bioFields.length||
+   bioFields.some(k=>!Object.hasOwn(v,k))||v.version!==1||
+   bioFields.slice(1).some(k=>typeof v[k]!=='string'||v[k].length>2048))return 'invalid';
+ return JSON.stringify(bioFields.map(k=>v[k]));
+}
+export async function commitBiometricRecord(next,expectedActive,expectedBio,{abort=false,signal}={}){
+ if(signal?.aborted)throw Error('CANCELLED');
+ const db=await openDb();
+ try{
+  const tx=db.transaction(STORE,'readwrite'),settled=done(tx),os=tx.objectStore(STORE);
+  settled.catch(()=>{});
+  const cancel=()=>{try{tx.abort();}catch{}};
+  signal?.addEventListener('abort',cancel,{once:true});
+  settled.then(()=>signal?.removeEventListener('abort',cancel),()=>signal?.removeEventListener('abort',cancel));
+  if(signal?.aborted)cancel();
+  const active=await req(os.get('active')),previous=(await req(os.get(BIO)))??null;
+  if(!sameRecord(active,expectedActive)||bioStamp(previous)!==bioStamp(expectedBio)){tx.abort();await settled.catch(()=>{});throw Error('REVISION_CONFLICT');}
+  if(next===null)os.delete(BIO);else os.put(next,BIO);
+  if(abort)tx.abort();
+  await settled;
+ }finally{db.close();}
+}

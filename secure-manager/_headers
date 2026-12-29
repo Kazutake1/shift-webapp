@@ -4,3 +4,4 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   X-Robots-Tag: noindex
+  Permissions-Policy: publickey-credentials-create=(self), publickey-credentials-get=(self)

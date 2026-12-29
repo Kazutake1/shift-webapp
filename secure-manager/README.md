@@ -1,0 +1,4 @@
+# Secure manager (independent origin)
+This source is separate from the existing GitHub Pages root. Do not deploy the fixture build as production.
+The default build is a fictional fixture. Production build requires SHIFT_BUILD_MODE=production, SHIFT_SUPABASE_URL and SHIFT_SUPABASE_PUBLISHABLE_KEY; build into dist and deploy only that directory to the independent HTTPS origin. No real keys are committed to this source.
+Existing encrypted all-store backup must be restored locally before initial cloud comparison and sync activation. No new cloud row or legacy overwrite is allowed. Preserve the old origin and backups until the user's data and cloud comparison agree. Do not edit concurrently using old and new origins during migration. Employee view integration remains off. Passwords and staff records are not sent with the schedule.

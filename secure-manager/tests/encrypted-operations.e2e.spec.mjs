@@ -1531,7 +1531,13 @@ test('設定のシフト集計は日またぎ・全店舗・重複を集計し�
  await reloadUnlocked(page);
  const snapshot=()=>page.evaluate(async key=>{const {openVault}=await import('/encrypted-vault.js');const v=await openVault('fake-regression-passphrase-only');try{return {root:v.values[key],revision:v.revision};}finally{v.close();}},STORAGE_KEY);
  const before=await snapshot();
- await page.locator('#settings').click();await page.locator('#aggregate-settings').click();
+ await page.locator('#settings').click();
+ await expect(page.locator('.settings-menu #birthday-list + #aggregate-settings')).toBeVisible();
+ const employeeListBox=await page.locator('#birthday-list').boundingBox();
+ const aggregationBox=await page.locator('#aggregate-settings').boundingBox();
+ expect(employeeListBox).not.toBeNull();expect(aggregationBox).not.toBeNull();
+ expect(aggregationBox.y).toBeGreaterThanOrEqual(employeeListBox.y+employeeListBox.height-1);
+ await page.locator('#aggregate-settings').click();
  await expect(page.locator('#dialog-title')).toHaveText('シフト集計');
  await expect(page.locator('#settings-page')).toBeVisible();
  const editor=page.locator('#editor');
@@ -1562,21 +1568,37 @@ test('設定のシフト集計は日またぎ・全店舗・重複を集計し�
  await editor.getByRole('button',{name:'集計する',exact:true}).click();
  await expect(editor.locator('#aggregation-total')).toHaveText('3時間15分');
  await expect(editor.locator('.aggregation-break-total')).toHaveText('休憩合計：45分');
- for(const width of [390,834,1180]){
+ for(const width of [390,520,600,767,768,834,1024,1180]){
   await page.setViewportSize({width,height:820});
   expect(await editor.evaluate(e=>e.scrollWidth<=e.clientWidth+2)).toBe(true);
   const startBox=await editor.getByLabel('開始日時').boundingBox();
   const endBox=await editor.getByLabel('終了日時').boundingBox();
   const scopeBox=await editor.locator('.aggregation-scope').boundingBox();
-  if(width>=834){
+  const rangeBox=await editor.locator('.aggregation-range').boundingBox();
+  const selectedBox=await editor.getByRole('button',{name:'選択中の店舗',exact:true}).boundingBox();
+  const allBox=await editor.getByRole('button',{name:'全店舗',exact:true}).boundingBox();
+  for(const b of [startBox,endBox,scopeBox]){
+   expect(b).not.toBeNull();
+   expect(b.height).toBeCloseTo(scopeBox.height,0);
+   expect(b.x).toBeGreaterThanOrEqual(rangeBox.x-1);
+   expect(b.x+b.width).toBeLessThanOrEqual(rangeBox.x+rangeBox.width+1);
+  }
+  expect(scopeBox.height).toBeCloseTo(50,0);
+  if(width>=768){
    expect(Math.abs(startBox.y-endBox.y)).toBeLessThan(2);
    expect(Math.abs(startBox.y-scopeBox.y)).toBeLessThan(2);
-   expect(endBox.x).toBeGreaterThanOrEqual(startBox.x+startBox.width);
-   expect(scopeBox.x).toBeGreaterThanOrEqual(endBox.x+endBox.width);
-   expect(startBox.width).toBeLessThan(240);
-  }else expect(scopeBox.y).toBeGreaterThan(endBox.y);
-  expect(startBox.height).toBeGreaterThanOrEqual(44);
-  expect(await editor.getByRole('button',{name:'全店舗',exact:true}).boundingBox().then(b=>b.height)).toBeGreaterThanOrEqual(44);
+   expect(endBox.x-(startBox.x+startBox.width)).toBeGreaterThanOrEqual(12);
+   expect(scopeBox.x-(endBox.x+endBox.width)).toBeGreaterThanOrEqual(12);
+  }else{
+   expect(scopeBox.y).toBeGreaterThanOrEqual(endBox.y+endBox.height+12);
+   if(width<=520)expect(endBox.y).toBeGreaterThanOrEqual(startBox.y+startBox.height+12);
+   else expect(endBox.x-(startBox.x+startBox.width)).toBeGreaterThanOrEqual(12);
+  }
+  expect(selectedBox.height).toBeGreaterThanOrEqual(44);
+  expect(allBox.height).toBeGreaterThanOrEqual(44);
+  expect(selectedBox.x+selectedBox.width).toBeLessThanOrEqual(allBox.x);
+  expect(allBox.x+allBox.width).toBeLessThanOrEqual(scopeBox.x+scopeBox.width);
+  expect(await editor.locator('.aggregation-scope button').evaluateAll(buttons=>buttons.every(b=>b.scrollWidth<=b.clientWidth+1))).toBe(true);
  }
  await editor.getByLabel('終了日時').fill('2090-01-02T20:00');
  await expect(editor.locator('.aggregation-result')).toBeEmpty();
@@ -1590,4 +1612,30 @@ test('設定のシフト集計は日またぎ・全店舗・重複を集計し�
  await editor.locator('#close').click();
  await expect(editor.locator('.shift-aggregation')).toHaveCount(0);
  expect(await snapshot()).toEqual(before);expect(external).toEqual([]);
+});
+
+test.describe('iPad相当のシフト集計表示',()=>{
+ test.use({locale:'ja-JP',isMobile:true,hasTouch:true,viewport:{width:834,height:1194}});
+ test('日本語の日時入力と店舗範囲は縦横画面で重ならず店舗範囲の高さに揃う',async({page})=>{
+  await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
+  await openApp(page);
+  await page.locator('#settings').click();
+  await expect(page.locator('.settings-menu #birthday-list + #aggregate-settings')).toBeVisible();
+  await page.locator('#aggregate-settings').click();
+  const editor=page.locator('#editor');
+  const start=editor.getByLabel('開始日時'),end=editor.getByLabel('終了日時');
+  await start.fill('2026-12-30T09:30');await end.fill('2027-01-03T23:45');
+  await expect(start).toHaveValue('2026-12-30T09:30');
+  await expect(end).toHaveValue('2027-01-03T23:45');
+  for(const viewport of [{width:834,height:1194},{width:1194,height:834},{width:768,height:1024}]){
+   await page.setViewportSize(viewport);
+   const [a,b,c]=await Promise.all([start.boundingBox(),end.boundingBox(),editor.locator('.aggregation-scope').boundingBox()]);
+   expect(a.height).toBeCloseTo(c.height,0);expect(b.height).toBeCloseTo(c.height,0);
+   expect(Math.abs(a.y-c.y)).toBeLessThan(2);expect(Math.abs(b.y-c.y)).toBeLessThan(2);
+   expect(b.x-a.x-a.width).toBeGreaterThanOrEqual(12);expect(c.x-b.x-b.width).toBeGreaterThanOrEqual(12);
+   expect(await editor.evaluate(e=>e.scrollWidth<=e.clientWidth+2)).toBe(true);
+   await editor.getByRole('button',{name:'全店舗',exact:true}).click();
+   await expect(editor.getByRole('button',{name:'全店舗',exact:true})).toHaveAttribute('aria-pressed','true');
+  }
+ });
 });

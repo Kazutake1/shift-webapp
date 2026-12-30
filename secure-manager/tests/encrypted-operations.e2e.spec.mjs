@@ -1505,3 +1505,62 @@ test('退職日を空欄にできても不正な日付は保存しない',async(
  await expect(page.locator('#editor')).toContainText('年月日を確認してください。');
  expect(await savedRoot(page)).toEqual(before);
 });
+
+
+test('設定のシフト集計は日またぎ・全店舗・重複を集計し、保存データを変更しない',async({page})=>{
+ const external=[];
+ await page.route('**/*',route=>{if(new URL(route.request().url()).hostname==='127.0.0.1')return route.continue();external.push(route.request().url());return route.abort();});
+ await openApp(page);
+ await page.evaluate(async key=>{
+  const {openVault}=await import('/encrypted-vault.js');
+  const {newStore}=await import('/stores.js');const {emptyWeek}=await import('/model.js');
+  const v=await openVault('fake-regression-passphrase-only');
+  try{
+   const root=JSON.parse(v.values[key]),a=root.stores[0],w='2090-01-02';
+   a.current=w;a.weeks={[w]:emptyWeek(w)};
+   a.employees=[{id:'one',name:'従業員A',hidden:false,sharedId:'same-person'}];
+   a.weeks[w].days[0].shifts[0][4]={employeeId:'one',name:'従業員A',start:1320,end:1800};
+   a.weeks[w].days[0].extras[4]={type:'training',employeeId:'one',name:'従業員A',start:1440,end:1500};
+   const b=newStore('架空第二店舗',w,'other-store');
+   b.employees=[{id:'two',name:'従業員A',hidden:false,sharedId:'same-person'}];
+   b.weeks[w].days[1].shifts[0][0]={employeeId:'two',name:'従業員A',start:360,end:540};
+   root.stores=[a,b];root.activeStoreId=a.id;
+   await v.save({...v.values,[key]:JSON.stringify(root)});
+  }finally{v.close();}
+ },STORAGE_KEY);
+ await reloadUnlocked(page);
+ const snapshot=()=>page.evaluate(async key=>{const {openVault}=await import('/encrypted-vault.js');const v=await openVault('fake-regression-passphrase-only');try{return {root:v.values[key],revision:v.revision};}finally{v.close();}},STORAGE_KEY);
+ const before=await snapshot();
+ await page.locator('#settings').click();await page.locator('#aggregate-settings').click();
+ await expect(page.locator('#dialog-title')).toHaveText('シフト集計');
+ await expect(page.locator('#settings-page')).toBeVisible();
+ const editor=page.locator('#editor');
+ await editor.getByLabel('開始日時').fill('2090-01-02T23:30');
+ await editor.getByLabel('終了日時').fill('2090-01-03T07:00');
+ await editor.getByRole('button',{name:'集計する',exact:true}).click();
+ await expect(editor.locator('#aggregation-total')).toHaveText('6時間30分');
+ await expect(editor.locator('.aggregation-table tbody tr')).toHaveCount(1);
+ await expect(editor).toContainText('重複勤務 1時間');
+ await editor.getByRole('button',{name:'全店舗',exact:true}).click();
+ await expect(editor.locator('.aggregation-result')).toBeEmpty();
+ await editor.getByRole('button',{name:'集計する',exact:true}).click();
+ await expect(editor.locator('#aggregation-total')).toHaveText('7時間30分');
+ await expect(editor.locator('.aggregation-table tbody tr')).toHaveCount(1);
+ await expect(editor.locator('.aggregation-table tbody tr')).toContainText('架空第二店舗');
+ for(const width of [390,834,1180]){
+  await page.setViewportSize({width,height:820});
+  expect(await editor.evaluate(e=>e.scrollWidth<=e.clientWidth+2)).toBe(true);
+ }
+ await editor.getByLabel('終了日時').fill('2090-01-02T20:00');
+ await expect(editor.locator('.aggregation-result')).toBeEmpty();
+ await editor.getByRole('button',{name:'集計する',exact:true}).click();
+ await expect(editor.getByRole('alert')).toHaveText('終了日時は開始日時より後にしてください。');
+ await editor.getByLabel('開始日時').fill('2090-01-15T08:00');
+ await editor.getByLabel('終了日時').fill('2090-01-15T09:00');
+ await editor.getByRole('button',{name:'集計する',exact:true}).click();
+ await expect(editor.locator('#aggregation-total')).toHaveText('—');
+ await expect(editor).toContainText('指定期間のシフト表は未作成です。');
+ await editor.locator('#close').click();
+ await expect(editor.locator('.shift-aggregation')).toHaveCount(0);
+ expect(await snapshot()).toEqual(before);expect(external).toEqual([]);
+});

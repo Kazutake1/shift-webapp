@@ -664,13 +664,17 @@ body.vault-locked > :not(#vault-gate){visibility:hidden!important}
 
 /* Read-only shift aggregation: no impact on the schedule or print layout. */
 @media screen{
- #editor:has(.shift-aggregation){width:min(740px,calc(100vw - 32px))}
- .shift-aggregation{display:grid;gap:14px}
- .aggregation-range{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,1.05fr);gap:12px;align-items:end}
- .aggregation-range .field{margin:0;min-width:0}
- .aggregation-range input{width:100%;min-width:0;max-width:100%;height:50px;min-height:50px;padding:8px 9px;font-size:15px;font-variant-numeric:tabular-nums}
- .aggregation-scope{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;border:1px solid var(--ui-line,#dfe8e1);padding:2px;border-radius:9px;background:#f2f5f2;height:50px}
- .aggregation-scope button{padding:6px 3px;min-height:44px;width:100%;min-width:0;font-size:14px;white-space:nowrap;border-color:transparent;background:transparent}
+ #editor:has(.shift-aggregation){width:min(800px,calc(100vw - 32px))}
+ .shift-aggregation{display:grid;gap:14px;min-width:0;--aggregation-control-height:50px}
+ .aggregation-range{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) minmax(190px,.94fr);gap:14px;align-items:end;min-width:0}
+ .aggregation-range .field{margin:0;min-width:0;max-width:100%;gap:8px;line-height:20px}
+ /* iPad Safari's native date controls otherwise retain intrinsic content width. */
+ .aggregation-range input[type=datetime-local],.aggregation-scope{box-sizing:border-box;display:block;flex:0 0 var(--aggregation-control-height);width:100%;min-width:0;max-width:100%;height:var(--aggregation-control-height);min-height:var(--aggregation-control-height);max-height:var(--aggregation-control-height);margin:0}
+ .aggregation-range input[type=datetime-local]{-webkit-appearance:none;appearance:none;padding:8px 8px;font-size:16px;line-height:normal;font-variant-numeric:tabular-nums}
+ .aggregation-range input[type=datetime-local]::-webkit-date-and-time-value{min-width:0;margin:0;text-align:left}
+ .aggregation-range input[type=datetime-local]::-webkit-datetime-edit{min-width:0;padding:0}
+ .aggregation-scope{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:3px;border:1px solid var(--ui-line,#dfe8e1);padding:2px;border-radius:9px;background:#f2f5f2}
+ .aggregation-scope button{box-sizing:border-box;align-self:stretch;padding:4px 3px;min-height:44px;width:100%;min-width:0;max-width:100%;margin:0;font-size:14px;line-height:normal;white-space:nowrap;border-color:transparent;background:transparent}
  .aggregation-scope button[aria-pressed=true]{background:white;color:var(--ui-accent,#21754e);font-weight:700;border-color:#c4dfce}
  #editor .aggregation-calculate{width:100%;min-height:44px;background:var(--ui-accent,#21754e);color:white;border-color:var(--ui-accent,#21754e)}
  #editor .aggregation-calculate:hover{background:#195c3d;color:white}
@@ -687,7 +691,7 @@ body.vault-locked > :not(#vault-gate){visibility:hidden!important}
  .aggregation-caption,.aggregation-empty{margin:0;color:var(--ui-muted,#67756b);font-size:13px;line-height:1.5}
  .aggregation-warning{margin:8px 0;padding:8px;border:1px solid #c9b77a;border-radius:8px;background:#fffaf0;color:#654f16;font-size:13px;line-height:1.5}
 }
-@media screen and (max-width:740px){
+@media screen and (max-width:767px){
  .aggregation-range{grid-template-columns:repeat(2,minmax(0,1fr))}
  .aggregation-store-field{grid-column:1/-1}
 }

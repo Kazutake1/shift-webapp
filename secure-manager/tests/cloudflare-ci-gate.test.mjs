@@ -20,3 +20,37 @@ import {parseBrowserConfig} from '../scripts/cloudflare-browser-config.mjs';
 test('publishable browser identifiers only, reject secret or invalid destinations',()=>{const valid=`export const SUPABASE_URL='https://shiftfictional.supabase.co';export const SUPABASE_PUBLISHABLE_KEY='sb_publishable_FICTIONAL_ONLY_TEST_123456';`;assert.equal(parseBrowserConfig(valid).origin,'https://shiftfictional.supabase.co');for(const v of [valid.replace('sb_publishable_','sb_secret_'),valid.replace('supabase.co','example.invalid'),valid+valid,''])assert.throws(()=>parseBrowserConfig(v));});
 
 test('GitHub deployment context rejects non-main, fork, PR event, and mismatched checkout',()=>{const env={GITHUB_ACTIONS:'true',GITHUB_REPOSITORY:'Kazutake1/shift-webapp',GITHUB_REF:'refs/heads/main',GITHUB_EVENT_NAME:'workflow_run',SHIFT_DEPLOY_SHA:sha};assert.equal(assertGithubBuildContext(env,sha),sha);for(const change of [{GITHUB_ACTIONS:'false'},{GITHUB_REPOSITORY:'other/repo'},{GITHUB_REF:'refs/heads/feature'},{GITHUB_EVENT_NAME:'pull_request'},{SHIFT_DEPLOY_SHA:other}])assert.throws(()=>assertGithubBuildContext({...env,...change},sha));assert.equal(assertGithubBuildContext({...env,GITHUB_EVENT_NAME:'workflow_dispatch'},sha),sha);});
+
+import {publicAssets,assertReviewedAssets} from '../scripts/cloudflare-public-assets.mjs';
+import {mkdtemp,copyFile,writeFile,readdir,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+
+test('reviewed v197 asset set rejects missing, extra, duplicate and substituted entries',()=>{
+ const names=[...publicAssets];
+ assert.equal(names.length,41);
+ assert.equal(assertReviewedAssets(names),40);
+ assert.ok(names.includes('shift-aggregation.js')&&names.includes('_headers'));
+ for(const other of [names.slice(1),[...names,'unreviewed.js'],[...names.slice(1),'unreviewed.js'],[...names.slice(1),names[1]]]){
+  assert.throws(()=>assertReviewedAssets(other),/Unreviewed asset set/);
+ }
+});
+
+test('real fixture and production builds match the reviewed gate before deploy',async()=>{
+ const source=fileURLToPath(new URL('../',import.meta.url));
+ const script=fileURLToPath(new URL('../scripts/build-cloudflare.mjs',import.meta.url));
+ const dir=await mkdtemp(join(tmpdir(),'shift-reviewed-assets-'));
+ try{
+  for(const name of publicAssets)await copyFile(join(source,name),join(dir,name));
+  await writeFile(join(dir,'unreviewed.js'),'// fictional excluded file');
+  for(const mode of ['fixture','production']){
+   const env={...process.env,SHIFT_BUILD_MODE:mode,SHIFT_SUPABASE_URL:'https://shiftfictional.supabase.co',SHIFT_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_FICTIONAL_ONLY_TEST_123456'};
+   execFileSync(process.execPath,[script],{cwd:dir,env});
+   const names=await readdir(join(dir,'dist'));
+   assert.equal(assertReviewedAssets(names),40);
+   assert.equal(names.includes('unreviewed.js'),false);
+  }
+ }finally{await rm(dir,{recursive:true,force:true});}
+});

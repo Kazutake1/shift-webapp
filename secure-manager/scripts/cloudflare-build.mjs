@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {assertDeploymentBuildContext,waitForFormalCI} from './cloudflare-ci-gate.mjs';
 import {parseBrowserConfig} from './cloudflare-browser-config.mjs';
+import {assertReviewedAssets} from './cloudflare-public-assets.mjs';
 const cwd=fileURLToPath(new URL('../',import.meta.url));
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const head=execFileSync('git',['rev-parse','HEAD'],{cwd,encoding:'utf8'}).trim();
@@ -26,7 +27,7 @@ try{
  const {origin,key}=parseBrowserConfig(config);
  execFileSync(process.execPath,['scripts/build-cloudflare.mjs'],{cwd,env:{...process.env,SHIFT_BUILD_MODE:'production',SHIFT_SUPABASE_URL:origin,SHIFT_SUPABASE_PUBLISHABLE_KEY:key},stdio:'inherit'});
  const assets=await readdir(join(cwd,'dist'));
- if(assets.length!==40)throw Error('Unreviewed asset count');
+ assertReviewedAssets(assets);
  const viewer=await readFile(join(cwd,'dist','employee-view-config.js'),'utf8');
  if(!/^export const employeeViewConfig=Object\.freeze\(\{enabled:false\}\);\s*$/.test(viewer))throw Error('Employee-view activation requires a separately reviewed release');
  execFileSync('python3',[file,'--artifact',join(cwd,'dist')],{cwd,stdio:'inherit'});

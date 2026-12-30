@@ -1,5 +1,6 @@
 import {copyFile,mkdir,rm,stat,readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
+import {publicAssets} from './cloudflare-public-assets.mjs';
 
 const output='dist';
 const deploy=process.env.SHIFT_BUILD_MODE||'fixture';
@@ -10,51 +11,8 @@ if(deploy==='production'){
  if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(origin||'')||!/^sb_publishable_[A-Za-z0-9_-]{20,100}$/.test(key||''))throw Error('Production needs a validated public origin and publishable key');
 }
 
-// GitHub Pages / Cloudflare Pages: publish only explicitly reviewed assets.
-// New root-level .js, .html or credential files must never be copied automatically.
-const publicAssets=[
-  'index.html',
-  'style.css',
-  'app.js',
-  'shift-aggregation.js',
-  'encrypted-vault.js',
-  'biometric-prf.js',
-  'biometric-settings.js',
-  'encrypted-auth.js',
-  'secure-session.js',
-  'secure-bootstrap.js',
-  'sync-journal.js',
-  'secure-sync-controller.js',
-  'print-pdf.js',
-  'backup-dialog.js',
-  'employee-dialog.js',
-  'employee-identity.js',
-  'store-dialog.js',
-  'state-manager.js',
-  'week-finalization.js',
-  'cloud-sync.js',
-  'employee-view-config.js',
-  'employee-view-bridge.js',
-  'employee-view-coordinator.js',
-  'employee-view-queue.js',
-  'employee-view-projection.js',
-  'employee-view-week.js',
-  'schedule-sync.js',
-  'supabase-config.js',
-  'model.js',
-  'stores.js',
-  'crypto-backup.js',
-  'birthdays.js',
-  'birthday-ui.js',
-  'holidays.js',
-  'manifest.webmanifest',
-  'icon.svg',
-  'icon-180.png',
-  'icon-192.png',
-  'icon-512.png',
-  'sw.js',
-  '_headers',
-];
+// Build only the explicit reviewed allowlist.
+
 
 await rm(output,{recursive:true,force:true});
 await mkdir(output,{recursive:true});

@@ -91,7 +91,7 @@ async function refreshBiometric(){
  }catch{bioRecord=null;bioReady=false;}
  gate.dataset.biometricCheck='done';
  if(!unlocking&&!storage&&!pageLeft){
-  if(bioReady&&mode==='password'&&!passwordChosen&&!bioFailed&&!field.value){mode='biometric';setMessage('本人確認でシフト表を開きます。');}
+  if(bioReady&&mode==='password'&&!passwordChosen&&!bioFailed&&!field.value){mode='biometric';setMessage('');}
   else if(!bioReady&&mode==='biometric'){mode='password';setMessage('登録済みのパスフレーズで解除できます。');}
   renderUnlock();
  }

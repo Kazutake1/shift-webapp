@@ -14,6 +14,11 @@ const browser=await chromium.launch();const ctx=await browser.newContext({servic
 try{await p.goto(base);await unlock(p);await unlocked(p);await p.waitForFunction(()=>navigator.serviceWorker.controller!==null);await p.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));n++;
  await restore(p,enc1);await p.locator('#vault-gate').waitFor({state:'hidden'});await p.waitForFunction(()=>!document.body.classList.contains('vault-pending'));assert.deepEqual((await read(p)).root,root);n++;
  await ctx.setOffline(true);await p.reload();await p.locator('#vault-gate').waitFor();await unlock(p);await unlocked(p);assert.deepEqual((await read(p)).root,root);n++;
+ if(!await p.locator('#settings-page').isVisible())await p.locator('#settings').click();
+ const aggregateBefore=await read(p);
+ await p.locator('#aggregate-settings').click();await p.locator('#editor').getByRole('button',{name:'集計する',exact:true}).click();
+ await p.locator('#aggregation-total').waitFor({state:'visible'});
+ await p.locator('#close').click();assert.deepEqual(await read(p),aggregateBefore);n++;
  if(await p.locator('#settings-page').isVisible())await p.locator('#settings-back').click();await p.locator('#schedule td.notes-cell button').first().click();await p.locator('#editor textarea').fill('架空オフライン編集');p.once('dialog',d=>d.accept());await p.locator('#editor').getByRole('button',{name:'保存',exact:true}).click();await p.locator('#vault-gate').waitFor({state:'hidden'});await p.waitForFunction(()=>!document.body.classList.contains('vault-pending'));await p.reload();await p.locator('#vault-gate').waitFor();await unlock(p);await unlocked(p);assert.equal((await read(p)).root.stores[0].weeks[next].days[0].notes,'架空オフライン編集');n++;
  console.log('Chromium service worker + offline encrypted manager',n,'passed');
 }finally{await ctx.close();await browser.close();server.close();}

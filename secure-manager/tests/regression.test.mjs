@@ -1552,6 +1552,7 @@ test('公開ビルドは明示的に確認済みのファイルのみを配信�
  try{
   mkdirSync(join(folder,'scripts'));
   copyFileSync(new URL('../scripts/build-cloudflare.mjs',import.meta.url),join(folder,'scripts','build-cloudflare.mjs'));
+  copyFileSync(new URL('../scripts/cloudflare-public-assets.mjs',import.meta.url),join(folder,'scripts','cloudflare-public-assets.mjs'));
   for(const filename of assets)writeFileSync(join(folder,filename),'reviewed test fixture');
   writeFileSync(join(folder,'accidental-secret.js'),'UNREVIEWED_TEST_CONTENT');
   writeFileSync(join(folder,'.env'),'UNREVIEWED_ENV_TEST_CONTENT');

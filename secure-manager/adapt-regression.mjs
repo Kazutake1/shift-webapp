@@ -34,7 +34,7 @@ out=out.replace(" await expect(page.locator('#schedule')).toBeVisible();\n await
 out+=`
 async function unlockPage(page){
  await page.locator('#vault-gate input').fill('fake-regression-passphrase-only');
- await page.locator('#vault-gate button').first().click();
+ await page.locator('#vault-passphrase-unlock').click();
  await waitDurable(page);
 }
 async function waitDurable(page){await page.locator('#vault-gate').waitFor({state:'hidden'});}

@@ -1481,7 +1481,7 @@ test('店舗IDの確認は店名変更と別店舗への切替に追従してデ
 
 async function unlockPage(page){
  await page.locator('#vault-gate input').fill('fake-regression-passphrase-only');
- await page.locator('#vault-gate button').first().click();
+ await page.locator('#vault-passphrase-unlock').click();
  await waitDurable(page);
 }
 async function waitDurable(page){await page.locator('#vault-gate').waitFor({state:'hidden'});await page.waitForFunction(()=>!document.body.classList.contains('vault-pending'));}

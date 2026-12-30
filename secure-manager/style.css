@@ -650,14 +650,34 @@ body.print-layout #week-confirm-status{display:none!important}
 
 /* Encryption candidate: block access to the manager while locked or committing. */
 body.vault-locked > :not(#vault-gate){visibility:hidden!important}
-.vault-gate{max-width:min(420px,calc(100vw - 32px));padding:24px;border:1px solid #b9c8c6;border-radius:14px;background:#fff;color:#173c3b;text-align:left;box-shadow:0 12px 36px #0003}
+.vault-gate{--ui-accent:#21754e;--ui-ink:#25392e;--ui-line:#dfe8e1;--ui-muted:#66756a;width:min(500px,calc(100vw - 32px));max-width:calc(100vw - 32px);max-height:calc(100dvh - 32px);padding:28px;border:1px solid #dfe8e1;border-radius:20px;background:#fff;color:#25392e;text-align:left;box-shadow:0 12px 36px #0003;overflow:auto}
 .vault-gate::backdrop{background:rgba(20,43,43,.5)}
-.vault-gate h2{font-size:20px;margin:0 0 12px}.vault-gate p{margin:0 0 12px}.vault-gate input{width:100%;box-sizing:border-box;padding:10px;margin-bottom:12px}.vault-gate button{padding:9px 14px}.vault-gate [hidden]{display:none!important}
+#vault-gate h2{font-size:23px;line-height:1.4;margin:0 0 10px;color:#25392e}
+#vault-gate p{margin:0 0 18px;line-height:1.55;font-size:15px;color:#66756a}
+#vault-gate[data-mode=biometric]{text-align:center}
+#vault-gate .vault-icon{display:grid;place-items:center;width:56px;height:56px;margin:0 auto 15px;border-radius:15px;background:#e9f3ec;color:#21754e}
+#vault-gate svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#vault-gate .vault-icon svg{width:32px;height:32px}
+#vault-gate .vault-alert{padding:12px;border:1px solid #e4d3ac;background:#fff7e7;border-radius:10px;color:#76541b;text-align:left;overflow-wrap:anywhere}
+#vault-password-panel label{display:block;font-size:14px;font-weight:600;margin:0 0 8px}
+#vault-gate .vault-field-row{display:flex;align-items:stretch;min-width:0;border:1px solid #b6c9bd;border-radius:10px;margin:0 0 12px;background:white}
+#vault-gate #vault-passphrase{flex:1;min-width:0;width:100%;max-width:100%;min-height:50px;margin:0;padding:10px 12px;border:0;border-radius:10px;background:#fff;color:#25392e;box-shadow:none;font-size:16px}
+#vault-gate #vault-passphrase-reveal{flex:none;min-width:54px;min-height:50px;padding:8px;border:0;border-left:1px solid #dfe8e1;border-radius:0 10px 10px 0;background:#fff;color:#21754e;box-shadow:none;font-size:14px;font-weight:600}
+#vault-gate .vault-action{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:54px;margin:0;padding:12px;border:1px solid #b6c9bd;border-radius:11px;font-size:17px;font-weight:700;line-height:1.4;overflow-wrap:anywhere}
+#vault-gate .vault-primary{background:#21754e;color:#fff;border-color:#21754e}
+#vault-gate .vault-primary:hover{background:#195c3d;color:#fff;border-color:#195c3d}
+#vault-gate .vault-secondary{background:#fff;color:#21754e;border-color:#b6c9bd;box-shadow:none}
+#vault-gate .vault-secondary:hover{background:#f0f6f1;color:#195c3d}
+#vault-gate .vault-action:disabled,#vault-gate #vault-passphrase-reveal:disabled{opacity:.65;cursor:wait}
+#vault-gate #vault-biometric-unlock.vault-secondary{margin-top:12px}
+#vault-gate .vault-divider{display:flex;align-items:center;gap:12px;margin:15px 0;color:#738279;font-size:14px}
+#vault-gate .vault-divider::before,#vault-gate .vault-divider::after{content:'';height:1px;background:#dfe8e1;flex:1}
+#vault-gate [hidden]{display:none!important}
+@media(max-width:420px){.vault-gate{padding:20px}#vault-gate h2{font-size:21px}#vault-gate .vault-action{font-size:16px}}
 
 @media print{body.vault-locked > *,body.vault-pending > *{visibility:hidden!important}}
 
 /* Optional device unlock: retain the existing settings list and password gate. */
-.vault-gate #vault-biometric-unlock{display:block;width:100%;min-height:44px;margin-top:12px}
 .device-unlock-status{font-weight:600;margin:0 0 14px}
 .device-unlock-panel .actions button{min-height:44px}
 @media(max-width:600px){.device-unlock-panel .actions{flex-wrap:wrap}.device-unlock-panel .actions button{flex:1 1 auto}}

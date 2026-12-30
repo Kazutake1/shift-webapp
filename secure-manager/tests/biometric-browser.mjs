@@ -100,9 +100,9 @@ async function trial(browser,name,mode){
   }
   await p.goto(base);await p.locator('#vault-gate').waitFor();assert.equal(await p.locator('#vault-biometric-unlock').isVisible(),false);assert.equal(await p.locator('.appbar').isVisible(),false);
   await seedExisting(p);await unlockPass(p);const initial=await privateData(p);assert.equal(initial.store,'架空の既存店');assert.equal(initial.note,'架空の非公開備考');assert.deepEqual(JSON.parse(initial.auth),{owner:'fixture-owner',phase:'signed-out'});test('old encrypted envelope and existing private/auth data read by unchanged password');
-  await p.waitForFunction(()=>navigator.serviceWorker.controller!==null);await p.waitForFunction(async()=> (await caches.keys()).includes('shift-ipad-step1-shell-encrypted-sync-auth-candidate-v8'));
+  await p.waitForFunction(()=>navigator.serviceWorker.controller!==null);await p.waitForFunction(async()=> (await caches.keys()).includes('shift-ipad-step1-shell-encrypted-sync-auth-candidate-v9'));
   const keys=await p.evaluate(()=>caches.keys());assert.ok(!keys.includes('shift-ipad-step1-shell-encrypted-sync-auth-candidate-v4')&&keys.includes('unrelated-fixture'));
-  const assets=await p.evaluate(async()=>{const c=await caches.open('shift-ipad-step1-shell-encrypted-sync-auth-candidate-v8');return (await c.keys()).map(r=>new URL(r.url).pathname);});assert.ok(assets.includes('/biometric-prf.js')&&assets.includes('/biometric-settings.js')&&assets.includes('/shift-aggregation.js'));test('old SW cache evicted, unrelated cache preserved; new modules cached');
+  const assets=await p.evaluate(async()=>{const c=await caches.open('shift-ipad-step1-shell-encrypted-sync-auth-candidate-v9');return (await c.keys()).map(r=>new URL(r.url).pathname);});assert.ok(assets.includes('/biometric-prf.js')&&assets.includes('/biometric-settings.js')&&assets.includes('/shift-aggregation.js'));test('old SW cache evicted, unrelated cache preserved; new modules cached');
   await panel(p);await p.getByRole('button',{name:'登録準備',exact:true}).waitFor();
   const before=await meta(p);
   await p.locator('#editor').getByLabel('端末暗号化パスフレーズ',{exact:true}).fill('fake-wrong-passphrase');
@@ -125,7 +125,7 @@ async function trial(browser,name,mode){
   }
   const registrationBefore=await meta(p);
   await register(p);const after=await meta(p);assert.deepEqual(after.active,registrationBefore.active);assert.deepEqual(after.previous,registrationBefore.previous);assert.deepEqual(after.local,registrationBefore.local);assert.deepEqual(after.session,registrationBefore.session);assert.deepEqual(Object.keys(after.bio).sort(),['id','iv','origin','prfInput','rpId','spki','vaultSalt','version','wrappedKey'].sort());assert.ok(!JSON.stringify(after.bio).includes(pass)&&!JSON.stringify(after.bio).includes('架空の既存店'));test('registration stores auxiliary ciphertext only, old active/previous byte-identical');
-  await lock(p);await p.locator('#vault-biometric-unlock').waitFor();assert.equal(await p.locator('#vault-gate input').isVisible(),false);assert.equal(await p.locator('#vault-passphrase-option').isVisible(),true);assert.equal(await p.locator('#vault-biometric-unlock').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(33, 117, 78)');const bb=await p.locator('#vault-biometric-unlock').boundingBox();assert.ok(bb.height>=44&&bb.width>=44);test('registered gate, prominent biometric and password option, 44pt button');
+  await lock(p);await p.locator('#vault-biometric-unlock').waitFor();assert.equal(await p.locator('#vault-gate input').isVisible(),false);assert.equal(await p.locator('#vault-passphrase-option').isVisible(),true);assert.equal(await p.locator('#vault-gate-message').isVisible(),false);assert.equal(await p.locator('#vault-gate-message').textContent(),'');assert.equal(await p.locator('#vault-biometric-unlock').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(33, 117, 78)');const bb=await p.locator('#vault-biometric-unlock').boundingBox();assert.ok(bb.height>=44&&bb.width>=44);test('registered gate, prominent biometric and password option, 44pt button');
   if(mode==='mock'){
    const ipad=await context.newPage();
    try{
@@ -133,6 +133,8 @@ async function trial(browser,name,mode){
     await ipad.goto(base);await ipad.locator('#vault-biometric-unlock').waitFor();
     assert.equal(await ipad.locator('#vault-biometric-unlock').textContent(),'Face IDで解除');
     assert.equal(await ipad.locator('#vault-passphrase-option').isVisible(),true);
+    assert.equal(await ipad.locator('#vault-gate-message').isVisible(),false);
+    assert.equal(await ipad.locator('#vault-gate-message').textContent(),'');
     for(const width of [320,390,834,1194]){
      await ipad.setViewportSize({width,height:834});
      assert.ok(await ipad.locator('#vault-gate').evaluate(e=>e.scrollWidth<=e.clientWidth+1));

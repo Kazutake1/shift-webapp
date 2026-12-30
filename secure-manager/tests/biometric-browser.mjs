@@ -59,10 +59,10 @@ async function patchBrowser(ctx,fake){
 
 let n=0;
 function ok(name){n++;console.log('PASS',name);}
-const failText='本人確認で解除できません。パスフレーズで解除できます。';
+const failText='本人確認で解除できませんでした。登録済みのパスフレーズで解除できます。';
 const registerFail='登録できません。パスフレーズでの解除は維持されます。';
 async function unlocked(p){await p.locator('#vault-gate').waitFor({state:'hidden'});await p.waitForFunction(()=>!document.body.classList.contains('vault-pending'));await p.locator('.appbar').waitFor({state:'visible'});}
-async function passwd(p,word=pass){await p.locator('#vault-gate input').fill(word);await p.locator('#vault-gate button').first().click();}
+async function passwd(p,word=pass){await p.waitForFunction(()=>document.querySelector('#vault-gate')?.dataset.biometricCheck==='done');if(await p.locator('#vault-passphrase-option').isVisible())await p.locator('#vault-passphrase-option').click();await p.locator('#vault-gate input').fill(word);await p.locator('#vault-passphrase-unlock').click();}
 async function unlockPass(p,word=pass){await passwd(p,word);await unlocked(p);}
 async function settings(p){if(!await p.locator('#settings-page').isVisible())await p.locator('#settings').click();}
 async function panel(p){await settings(p);await p.locator('#vault-biometric').click();await p.locator('#editor .device-unlock-panel').waitFor({state:'visible'});}
@@ -100,9 +100,9 @@ async function trial(browser,name,mode){
   }
   await p.goto(base);await p.locator('#vault-gate').waitFor();assert.equal(await p.locator('#vault-biometric-unlock').isVisible(),false);assert.equal(await p.locator('.appbar').isVisible(),false);
   await seedExisting(p);await unlockPass(p);const initial=await privateData(p);assert.equal(initial.store,'架空の既存店');assert.equal(initial.note,'架空の非公開備考');assert.deepEqual(JSON.parse(initial.auth),{owner:'fixture-owner',phase:'signed-out'});test('old encrypted envelope and existing private/auth data read by unchanged password');
-  await p.waitForFunction(()=>navigator.serviceWorker.controller!==null);await p.waitForFunction(async()=> (await caches.keys()).includes('shift-ipad-step1-shell-encrypted-sync-auth-candidate-v7'));
+  await p.waitForFunction(()=>navigator.serviceWorker.controller!==null);await p.waitForFunction(async()=> (await caches.keys()).includes('shift-ipad-step1-shell-encrypted-sync-auth-candidate-v8'));
   const keys=await p.evaluate(()=>caches.keys());assert.ok(!keys.includes('shift-ipad-step1-shell-encrypted-sync-auth-candidate-v4')&&keys.includes('unrelated-fixture'));
-  const assets=await p.evaluate(async()=>{const c=await caches.open('shift-ipad-step1-shell-encrypted-sync-auth-candidate-v7');return (await c.keys()).map(r=>new URL(r.url).pathname);});assert.ok(assets.includes('/biometric-prf.js')&&assets.includes('/biometric-settings.js')&&assets.includes('/shift-aggregation.js'));test('old SW cache evicted, unrelated cache preserved; new modules cached');
+  const assets=await p.evaluate(async()=>{const c=await caches.open('shift-ipad-step1-shell-encrypted-sync-auth-candidate-v8');return (await c.keys()).map(r=>new URL(r.url).pathname);});assert.ok(assets.includes('/biometric-prf.js')&&assets.includes('/biometric-settings.js')&&assets.includes('/shift-aggregation.js'));test('old SW cache evicted, unrelated cache preserved; new modules cached');
   await panel(p);await p.getByRole('button',{name:'登録準備',exact:true}).waitFor();
   const before=await meta(p);
   await p.locator('#editor').getByLabel('端末暗号化パスフレーズ',{exact:true}).fill('fake-wrong-passphrase');
@@ -125,7 +125,33 @@ async function trial(browser,name,mode){
   }
   const registrationBefore=await meta(p);
   await register(p);const after=await meta(p);assert.deepEqual(after.active,registrationBefore.active);assert.deepEqual(after.previous,registrationBefore.previous);assert.deepEqual(after.local,registrationBefore.local);assert.deepEqual(after.session,registrationBefore.session);assert.deepEqual(Object.keys(after.bio).sort(),['id','iv','origin','prfInput','rpId','spki','vaultSalt','version','wrappedKey'].sort());assert.ok(!JSON.stringify(after.bio).includes(pass)&&!JSON.stringify(after.bio).includes('架空の既存店'));test('registration stores auxiliary ciphertext only, old active/previous byte-identical');
-  await lock(p);await p.locator('#vault-biometric-unlock').waitFor();assert.equal(await p.locator('#vault-gate input').isVisible(),true);const bb=await p.locator('#vault-biometric-unlock').boundingBox();assert.ok(bb.height>=44&&bb.width>=44);test('registered gate, password fallback visible, 44pt button');
+  await lock(p);await p.locator('#vault-biometric-unlock').waitFor();assert.equal(await p.locator('#vault-gate input').isVisible(),false);assert.equal(await p.locator('#vault-passphrase-option').isVisible(),true);assert.equal(await p.locator('#vault-biometric-unlock').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(33, 117, 78)');const bb=await p.locator('#vault-biometric-unlock').boundingBox();assert.ok(bb.height>=44&&bb.width>=44);test('registered gate, prominent biometric and password option, 44pt button');
+  if(mode==='mock'){
+   const ipad=await context.newPage();
+   try{
+    await ipad.addInitScript(()=>Object.defineProperty(navigator,'userAgent',{configurable:true,get:()=> 'iPad Safari'}));
+    await ipad.goto(base);await ipad.locator('#vault-biometric-unlock').waitFor();
+    assert.equal(await ipad.locator('#vault-biometric-unlock').textContent(),'Face IDで解除');
+    assert.equal(await ipad.locator('#vault-passphrase-option').isVisible(),true);
+    for(const width of [320,390,834,1194]){
+     await ipad.setViewportSize({width,height:834});
+     assert.ok(await ipad.locator('#vault-gate').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+     assert.ok((await ipad.locator('#vault-biometric-unlock').boundingBox()).height>=44);
+    }
+    fake.setMode('cancel');await ipad.locator('#vault-biometric-unlock').click();
+    await status(ipad,'Face IDで解除できませんでした。登録済みのパスフレーズで解除できます。');
+    await ipad.waitForFunction(()=>document.querySelector('#vault-gate')?.dataset.biometricCheck==='done');
+    assert.equal(await ipad.locator('#vault-biometric-unlock').textContent(),'Face IDで再試行');
+    assert.equal(await ipad.locator('#vault-passphrase-unlock').evaluate(e=>getComputedStyle(e).color),'rgb(255, 255, 255)');
+    assert.equal(await ipad.locator('#vault-passphrase-unlock').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(33, 117, 78)');
+    assert.equal(await ipad.locator('#vault-passphrase').isVisible(),true);
+    assert.equal(await ipad.locator('.appbar').isVisible(),false);
+    await ipad.setViewportSize({width:320,height:568});
+    assert.ok(await ipad.locator('#vault-gate').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+    assert.ok((await ipad.locator('#vault-passphrase-unlock').boundingBox()).height>=44);
+    test('iPad normal and failed Face ID clear CTA, passphrase fallback, responsive layout');
+   }finally{fake.setMode('normal');await ipad.close();}
+  }
   await bio(p);assert.deepEqual(await privateData(p),initial);test('PRF unlock preserves private/auth data');
   await edit(p);assert.equal((await privateData(p)).note,'架空変更後の備考');await lock(p);await unlockPass(p);assert.equal((await privateData(p)).note,'架空変更後の備考');test('biometric session durable edit readable by old password');
   serverBlocked=true;if(name!=='webkit')await context.setOffline(true);
@@ -139,7 +165,7 @@ async function trial(browser,name,mode){
    await panel(p);await status(p,'この端末では本人確認による解除を利用できません。パスフレーズで解除してください。');await p.getByRole('button',{name:'解除登録を削除',exact:true}).waitFor();test('registered but unavailable platform hides shortcut, password and removal remain');
    await closePanel(p);fake.setMode('normal');await lock(p);
    for(const failure of ['cancel','error','unsupported-get','different-prf','wrong-credential','wrong-origin','wrong-rp','wrong-challenge','wrong-signature','no-uv']){
-    fake.setMode(failure);await p.locator('#vault-biometric-unlock').click();await status(p,failText);assert.equal(await p.locator('.appbar').isVisible(),false);assert.equal(await p.locator('#vault-gate input').isVisible(),true);test('reject '+failure+' and password fallback');
+    fake.setMode(failure);await p.locator('#vault-biometric-unlock').click();await status(p,failText);assert.equal(await p.locator('.appbar').isVisible(),false);assert.equal(await p.locator('#vault-gate input').isVisible(),true);assert.equal(await p.locator('#vault-passphrase-unlock').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(33, 117, 78)');await p.locator('#vault-passphrase-reveal').click();assert.equal(await p.locator('#vault-passphrase').getAttribute('type'),'text');await p.locator('#vault-passphrase-reveal').click();assert.equal(await p.locator('#vault-passphrase').getAttribute('type'),'password');test('reject '+failure+' and password fallback');
     await p.reload();await p.locator('#vault-biometric-unlock').waitFor();
    }
    fake.setMode('normal');

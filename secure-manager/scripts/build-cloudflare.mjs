@@ -25,6 +25,6 @@ for(const name of publicAssets){
 if(deploy==='production'){
  await writeFile(join(output,'supabase-config.js'),`export const APP_MODE='production';\nexport const SUPABASE_URL=${JSON.stringify(origin)};\nexport const SUPABASE_PUBLISHABLE_KEY=${JSON.stringify(key)};\n`);
  for(const name of ['index.html','_headers']){const path=join(output,name);const source=await readFile(path,'utf8');if(!source.includes("connect-src 'self' blob:;"))throw Error('Missing CSP template');const changed=source.replace("connect-src 'self' blob:;","connect-src 'self' blob: "+origin+";").replace('シフト作成（暗号化検証専用）','シフト作成');await writeFile(path,changed);}
- const sw=join(output,'sw.js');await writeFile(sw,(await readFile(sw,'utf8')).replace('encrypted-sync-auth-candidate-v7','secure-manager-v198'));
+ const sw=join(output,'sw.js');await writeFile(sw,(await readFile(sw,'utf8')).replace('encrypted-sync-auth-candidate-v8','secure-manager-v199'));
 }
 console.log(`Public build ready: ${output} (${publicAssets.length} reviewed assets)`);

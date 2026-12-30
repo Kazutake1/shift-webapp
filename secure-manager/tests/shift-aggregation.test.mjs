@@ -101,3 +101,42 @@ test('same visible name in same store with distinct employee IDs remains separat
  const same=v.rows.filter(x=>x.name==='同名');assert.equal(same.length,2);
  assert.equal(new Set(same.map(x=>x.displayName)).size,2);
 });
+
+
+test('break threshold: 5:59 none, 6:00-8:00 45, 8:01 60',()=>{
+ const w='2026-12-28';
+ for(const [mins,expected] of [[359,0],[360,45],[479,45],[480,45],[481,60],[720,60]]){
+  const a=store('one','架空店',[employee('a','甲')]);a.weeks[w].days[0].shifts[0][0]=shift('a','甲',360,360+mins);
+  const x=aggregateShiftHours({activeStoreId:a.id,stores:[a]},{from:w+'T06:00',to:w+'T20:00',deductBreak:true});
+  assert.equal(x.grossMinutes,mins);assert.equal(x.breakMinutes,expected);assert.equal(x.totalMinutes,mins-expected);
+ }
+});
+test('8-hour original shift clipped to 4 hours keeps the full 45-minute break, no proration',()=>{
+ const a=store('one','架空店',[employee('a','甲')]);a.weeks[WEEK].days[0].shifts[0][4]=shift('a','甲',1320,1800);
+ const r={activeStoreId:a.id,stores:[a]},q={from:'2026-12-29T00:00',to:'2026-12-29T04:00'};
+ const before=JSON.stringify(r),x=aggregateShiftHours(r,{...q,deductBreak:true});
+ assert.equal(x.grossMinutes,240);assert.equal(x.breakMinutes,45);assert.equal(x.totalMinutes,195);assert.equal(x.rows[0].breakMinutes,45);
+ assert.equal(aggregateShiftHours(r,{...q,deductBreak:false}).totalMinutes,240);assert.equal(JSON.stringify(r),before);
+ const small=aggregateShiftHours(r,{from:'2026-12-29T00:00',to:'2026-12-29T00:15',deductBreak:true});
+ assert.equal(small.grossMinutes,15);assert.equal(small.breakMinutes,15);assert.equal(small.totalMinutes,0);
+});
+test('consecutive slots combine across reporting start and stores before break deduction',()=>{
+ const r=root(),x=aggregateShiftHours(r,{from:'2026-12-29T06:00',to:'2026-12-29T07:00',scope:'all',deductBreak:true});
+ assert.equal(x.grossMinutes,60);assert.equal(x.rows[0].name,'従業員A');
+ assert.equal(x.breakMinutes,60);assert.equal(x.totalMinutes,0);
+ assert.deepEqual(x.rows[0].stores,['別架空店']);
+});
+test('separate work blocks get separate break deductions; gaps are not counted as work',()=>{
+ const a=store('one','架空店',[employee('a','甲')]);
+ a.weeks[WEEK].days[0].shifts[0][0]=shift('a','甲',360,720);
+ a.weeks[WEEK].days[0].shifts[0][3]=shift('a','甲',780,1260);
+ const r={activeStoreId:a.id,stores:[a]},x=aggregateShiftHours(r,{from:WEEK+'T06:00',to:WEEK+'T22:00',deductBreak:true});
+ assert.equal(x.grossMinutes,840);assert.equal(x.breakMinutes,90);assert.equal(x.totalMinutes,750);
+});
+test('overlapping training and split band records count break once',()=>{
+ const a=store('one','架空店',[employee('a','甲')]),d=a.weeks[WEEK].days[0];
+ d.shifts[0][0]=shift('a','甲',360,540);d.shifts[0][1]=shift('a','甲',540,840);
+ d.extras[1]={type:'training',...shift('a','甲',600,660)};
+ const x=aggregateShiftHours({activeStoreId:a.id,stores:[a]},{from:WEEK+'T06:00',to:WEEK+'T14:00',deductBreak:true});
+ assert.equal(x.grossMinutes,480);assert.equal(x.overlapMinutes,60);assert.equal(x.breakMinutes,45);assert.equal(x.totalMinutes,435);
+});

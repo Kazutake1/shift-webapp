@@ -447,15 +447,26 @@ function openAggregation(){
   scope=value;current.setAttribute('aria-pressed',String(value==='selected'));all.setAttribute('aria-pressed',String(value==='all'));clear();
  }
  modes.append(current,all);select('selected');
+ const storeField=el('div',{class:'field aggregation-store-field'},'店舗範囲');
+ storeField.append(modes);range.append(storeField);
+ const deduct=el('input',{type:'checkbox',id:'aggregation-deduct-break',checked:''});
+ deduct.checked=true;
+ const breakOption=el('div',{class:'aggregation-break-option'});
+ const breakLabel=el('label',{for:deduct.id});
+ breakLabel.append(deduct,el('span',{},'休憩時間を差し引く'));
+ breakOption.append(breakLabel,el('span',{class:'aggregation-break-rule'},'6〜8時間：45分／8時間超：60分'));
+ deduct.addEventListener('change',clear);
+ const displayBreak=minutes=>minutes<=60?minutes+'分':formatShiftMinutes(minutes);
  const calculate=button('集計する',()=>{
   clear();
   try{
    if(stateManager.getStorageError())throw Error('保存されたシフトを確認できません。');
    if(stateManager.isCloudConflictDetected())throw Error('別端末でシフトが更新されています。最新データを読み込んでください。');
-   const data=aggregateShiftHours(stateManager.getRoot(),{from:from.value,to:to.value,scope});
+   const data=aggregateShiftHours(stateManager.getRoot(),{from:from.value,to:to.value,scope,deductBreak:deduct.checked});
    const summary=el('div',{class:'aggregation-summary',role:'status'});
-   summary.append(el('span',{},'合計シフト予定時間'),el('strong',{id:'aggregation-total'},data.savedDays?formatShiftMinutes(data.totalMinutes):'—'));
+   summary.append(el('span',{},deduct.checked?'合計勤務予定時間（休憩控除後）':'合計シフト予定時間'),el('strong',{id:'aggregation-total'},data.savedDays?formatShiftMinutes(data.totalMinutes):'—'));
    result.append(summary);
+   if(deduct.checked&&data.savedDays)result.append(el('p',{class:'aggregation-break-total'},'休憩合計：'+displayBreak(data.breakMinutes)));
    if(data.missingDays){
     const text=scope==='all'?'未作成のシフト日数（店舗ごとの合計）：':'未作成のシフト日数：';
     result.append(el('p',{class:'aggregation-warning',role:'status'},text+data.missingDays+'日。保存済みの範囲のみ集計しています。'));
@@ -463,22 +474,23 @@ function openAggregation(){
    if(data.unidentified)result.append(el('p',{class:'aggregation-warning',role:'status'},'従業員ID未設定の勤務 '+data.unidentified+'件は集計外です。'));
    if(data.overlapMinutes)result.append(el('p',{class:'aggregation-warning',role:'status'},'重複勤務 '+formatShiftMinutes(data.overlapMinutes)+' は二重加算していません。'));
    if(!data.rows.length){result.append(el('p',{class:'aggregation-empty'},data.savedDays?'指定期間に該当するシフトがありません。':'指定期間のシフト表は未作成です。'));return;}
-   const table=el('table',{class:'aggregation-table','aria-label':'従業員別シフト予定時間'});
+   const table=el('table',{class:'aggregation-table'+(deduct.checked?' with-break':''),'aria-label':'従業員別シフト予定時間'});
    const head=el('thead'),tr=el('tr');
-   for(const label of ['従業員','店舗','シフト予定時間'])tr.append(el('th',{scope:'col'},label));
+   for(const label of (deduct.checked?['従業員','店舗','休憩','休憩控除後']:['従業員','店舗','シフト予定時間']))tr.append(el('th',{scope:'col'},label));
    head.append(tr);table.append(head);
    const tb=el('tbody');
    for(const row of data.rows){
     const item=el('tr'),name=el('td',{},row.displayName);
     if(row.rosterMissing)name.append(el('small',{},'台帳未登録'));
-    item.append(name,el('td',{},row.stores.join('・')),el('td',{},formatShiftMinutes(row.minutes)));tb.append(item);
+    item.append(name,el('td',{},row.stores.join('・')));if(deduct.checked)item.append(el('td',{},displayBreak(row.breakMinutes)));
+    item.append(el('td',{},formatShiftMinutes(row.minutes)));tb.append(item);
    }
    table.append(tb);result.append(table);
   }catch(e){error.textContent=e.message||'集計できませんでした。';}
  },'primary aggregation-calculate');
  from.addEventListener('input',clear);from.addEventListener('change',clear);
  to.addEventListener('input',clear);to.addEventListener('change',clear);
- wrap.append(range,modes,calculate,error,result,el('p',{class:'aggregation-caption'},'休憩控除なし・トレーニングを含む。重複時間は二重加算しません。'));
+ wrap.append(range,breakOption,calculate,error,result,el('p',{class:'aggregation-caption'},'元の連続勤務で休憩を判定。期間途中でも按分しません。トレーニングを含み、重複時間は二重加算しません。'));
  body.append(wrap);
  $('#editor').addEventListener('close',()=>{if(wrap.isConnected)wrap.remove();if(aggregationInvalidate===clear)aggregationInvalidate=null;},{once:true});
 }

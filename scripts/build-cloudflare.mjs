@@ -1,4 +1,4 @@
-import {copyFile,mkdir,rm,stat} from 'node:fs/promises';
+import {copyFile,mkdir,readFile,rm,stat} from 'node:fs/promises';
 import {join} from 'node:path';
 
 const output='dist';
@@ -18,6 +18,10 @@ const publicAssets=[
   'week-finalization.js',
   'cloud-sync.js',
   'employee-view-config.js',
+  'employee-view-connection.js',
+  'employee-view-grid.js',
+  'employee-view-sender.js',
+  'employee-view-production.js',
   'employee-view-bridge.js',
   'employee-view-coordinator.js',
   'employee-view-queue.js',
@@ -39,6 +43,12 @@ const publicAssets=[
   'sw.js',
   '_headers',
 ];
+
+// The held production candidate must publish no owner/store mapping or enabled switch.
+const heldConfig='export const employeeViewConfig=Object.freeze({enabled:false});\n';
+if(await readFile('employee-view-config.js','utf8')!==heldConfig){
+ throw Error('Employee viewer release is held: public configuration must be exactly OFF.');
+}
 
 await rm(output,{recursive:true,force:true});
 await mkdir(output,{recursive:true});

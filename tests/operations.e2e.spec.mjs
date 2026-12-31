@@ -2285,8 +2285,9 @@ test('従業員閲覧は初期OFFで設定を開いても既存データや外�
   await page.locator('#settings').click();
   await page.locator('#employee-view').click();
   await expect(page.locator('#dialog-title')).toHaveText('従業員閲覧');
-  await expect(page.locator('#dialog-body [role=status]')).toHaveText('連携：OFF');
-  await expect(page.locator('#dialog-body input')).toHaveCount(0);
+  await expect(page.getByText('連携：OFF',{exact:true})).toHaveText('連携：OFF');
+  await expect(page.getByLabel('公開担当パスワード')).toHaveValue('');
+  await expect(page.getByRole('button',{name:'接続確認'})).toBeVisible();
   const selected=JSON.parse(before).stores.find(store=>store.id===JSON.parse(before).activeStoreId);
   const info=page.locator('#employee-view-store-info');
   const check=page.getByRole('button',{name:'店舗IDを確認'});
@@ -2308,6 +2309,58 @@ test('従業員閲覧は初期OFFで設定を開いても既存データや外�
  expect(external).toEqual([]);
 });
 
+test('従業員閲覧の接続確認だけを行い、実データ・パスワードを保持しない',async({page})=>{
+ const calls=[];
+ await page.route('https://shift-viewer-jp-8ee046.web.app/client-config.json',async route=>{
+  calls.push({method:route.request().method()});
+  await route.fulfill({json:{projectId:'shift-viewer-jp-8ee046',apiKey:'FictionalWebConfigKey123456789'}});
+ });
+ await page.route('https://identitytoolkit.googleapis.com/**',async route=>{
+  calls.push({method:route.request().method(),body:route.request().postDataJSON()});
+  await route.fulfill({json:{idToken:'fake-id-token',localId:'fake-pilot-uid',refreshToken:'do-not-store'}});
+ });
+ await page.route('https://firestore.googleapis.com/**',async route=>{
+  calls.push({method:route.request().method(),url:route.request().url()});
+  await route.fulfill({json:{name:'projects/shift-viewer-jp-8ee046/databases/(default)/documents/stores/pilot-01/members/fake-pilot-uid',fields:{active:{booleanValue:true},role:{stringValue:'publisher'},validAfter:{integerValue:'0'}}}});
+ });
+ await openApp(page);
+ const before=await page.evaluate(key=>localStorage.getItem(key),STORAGE_KEY);
+ await page.locator('#settings').click();await page.locator('#employee-view').click();
+ const password=page.getByLabel('公開担当パスワード');await password.fill('fictional-password');
+ await page.getByRole('button',{name:'接続確認'}).click();
+ await expect(page.getByText('接続確認済み。シフト送信はOFFのままです。',{exact:true})).toBeVisible();
+ await expect(password).toHaveValue('');
+ expect(calls.map(c=>c.method)).toEqual(['GET','POST','GET']);
+ expect(calls[1].body).toEqual({email:'pilot-01.799999@shift.example.invalid',password:'fictional-password',returnSecureToken:true});
+ expect(calls[2].url).toContain('/stores/pilot-01/members/fake-pilot-uid');
+ expect(await page.evaluate(key=>localStorage.getItem(key),STORAGE_KEY)).toBe(before);
+ expect(await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage]))).not.toMatch(/fictional-password|fake-id-token|do-not-store/);
+ await page.locator('#close').click();await page.locator('#employee-view').click();
+ await expect(page.getByText('接続確認済み。',{exact:false})).toHaveCount(0);
+});
+
+test('従業員閲覧は接続設定と認証失敗を区別し、保存状態を変えない',async({page})=>{
+ let stage='config',authCalls=0,writeCalls=0;
+ await page.route('https://shift-viewer-jp-8ee046.web.app/client-config.json',route=>stage==='config'
+  ?route.fulfill({status:404,body:''})
+  :route.fulfill({json:{projectId:'shift-viewer-jp-8ee046',apiKey:'FictionalWebConfigKey123456789'}}));
+ await page.route('https://identitytoolkit.googleapis.com/**',route=>{
+  authCalls++;return route.fulfill({status:400,json:{error:{message:'INVALID_LOGIN_CREDENTIALS'}}});
+ });
+ await page.route('https://firestore.googleapis.com/**',route=>{writeCalls++;return route.abort();});
+ await openApp(page);
+ const before=await page.evaluate(key=>localStorage.getItem(key),STORAGE_KEY);
+ await page.locator('#settings').click();await page.locator('#employee-view').click();
+ const password=page.getByLabel('公開担当パスワード'),check=page.getByRole('button',{name:'接続確認'});
+ await password.fill('fictional-password');await check.click();
+ await expect(page.getByText('接続できません。閲覧用サイトの接続設定を確認する必要があります。',{exact:true})).toBeVisible();
+ await expect(password).toHaveValue('');expect(authCalls).toBe(0);
+ stage='auth';await password.fill('fictional-password');await check.click();
+ await expect(page.getByText('接続できません。公開担当のパスワードを確認してください。',{exact:true})).toBeVisible();
+ await expect(password).toHaveValue('');expect(authCalls).toBe(1);expect(writeCalls).toBe(0);
+ expect(await page.evaluate(key=>localStorage.getItem(key),STORAGE_KEY)).toBe(before);
+ expect(await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage]))).not.toContain('fictional-password');
+});
 
 test('店舗IDの確認は店名変更と別店舗への切替に追従してデータを変更しない',async({page})=>{
  const external=[];

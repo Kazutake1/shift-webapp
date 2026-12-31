@@ -4,6 +4,7 @@ import {createStateManager} from '../state-manager.js';
 import {projectScheduleRoot} from '../schedule-sync.js';
 import {fixture,week} from './employee-view-fixture.mjs';
 import {createEmployeeViewBridge} from '../employee-view-bridge.js';
+import {makeParts,reconstructDays} from './employee-view-grid-schema.fixture.mjs';
 const owner='test-owner-only',now=()=>new Date('2026-12-27T12:00:00Z'),mappings=[{owner,sourceStore:'src-a',viewerStore:'demo-a'}];
 const sleep=()=>new Promise(r=>setTimeout(r,5));
 function harness({mode='ok',enabled=true}={}){
@@ -25,11 +26,11 @@ function harness({mode='ok',enabled=true}={}){
  };
  manager=createStateManager({storage,onSaved:(r,{sync})=>{if(sync)cloud.queueSave(r)}});
  cloud=createCloudSync({storage,fetchImpl,getRoot:()=>manager.getRoot(),replaceRoot:r=>manager.replaceRoot(r,{edit:false,notifySaved:false}),onAcceptedSchedule:e=>bridge.onAcceptedSchedule?.(e),onStatus:()=>bridge?.onStatus()});
- let fail=false;
- bridge=createEmployeeViewBridge({config:{enabled,mode:'fixture',owner,mappings},cloud,storage,now,schedule:fn=>queue.push(fn),adapter:{mode:'fixture',publish:async j=>{if(fail)throw Error('viewer offline');jobs.push(j)},cleanup:async store=>{clean.push(store);return {cleaned:0,pending:0}}},report:(...args)=>reports.push(args)});
+ let fail=false,failCleanup=false;
+ bridge=createEmployeeViewBridge({config:{enabled,mode:'fixture',owner,mappings},cloud,storage,now,schedule:fn=>queue.push(fn),adapter:{mode:'fixture',publish:async j=>{if(fail)throw Error('viewer offline');const parts=makeParts(j);if(j.visible)assert.deepEqual(reconstructDays(parts,j.revision),j.days);else assert.deepEqual(parts,[]);jobs.push(j)},cleanup:async store=>{clean.push(store);return {cleaned:failCleanup?0:1,pending:failCleanup?1:0}}},report:(...args)=>reports.push(args)});
  const drain=async()=>{for(let i=0;i<100;i++){await sleep();while(queue.length)await queue.shift()();if(!cloud.getStatus().pendingSaves&&!queue.length)return;}throw Error('stalled')};
  const edit=(end=510)=>manager.persistChange(()=>{manager.getState().weeks[week].days[0].shifts[0][0].end=end});
- return {cloud,manager,bridge,mem,jobs,clean,reports,drain,edit,setMode:m=>mode=m,setFail:f=>fail=f};
+ return {cloud,manager,bridge,mem,jobs,clean,reports,drain,edit,setMode:m=>mode=m,setFail:f=>fail=f,setFailCleanup:f=>failCleanup=f};
 }
 test('既存アプリの確定済み保存→サーバー同期→閲覧用への反映',async()=>{
  const h=harness();assert.equal(await h.cloud.initialize(),true);await h.drain();assert.equal(h.jobs.length,2);h.jobs.length=0;
@@ -54,4 +55,13 @@ test('機能OFF・未承認所有者・店舗設定では発信しない',async(
 });
 test('管理者側で連携を停止した後の保存は閲覧サイトへ送信しない',async()=>{
  const h=harness();await h.cloud.initialize();await h.drain();h.jobs.length=0;h.bridge.disconnect();h.edit();await h.drain();assert.equal(h.jobs.length,0);
+});
+
+test('旧版整理に失敗しても保存成功・公開状態を維持し、状態回復時に整理を再試行',async()=>{
+ const h=harness();await h.cloud.initialize();await h.drain();h.setFailCleanup(true);h.edit();await h.drain();
+ assert.equal(h.cloud.getStatus().unsynced,false);assert.equal(h.bridge.status().pending,0);
+ assert.equal(h.bridge.status().maintenancePending,true);
+ assert.ok(h.reports.some(([kind,data])=>kind==='cleanup-pending'&&data.pending===1));
+ h.setFailCleanup(false);h.bridge.onStatus();await h.drain();assert.equal(h.bridge.status().maintenancePending,false);
+ assert.ok(h.reports.some(([kind,data])=>kind==='cleanup-complete'&&data.cleaned===1));
 });

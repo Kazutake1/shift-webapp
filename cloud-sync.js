@@ -500,6 +500,7 @@ export function createCloudSync({
 
  return {
   initialize,signIn,signOut,changePassword,reloadFromCloud,queueSave,checkForRemoteUpdate,getAcceptedScheduleForPublication,
+  getPublicationOwner:()=>session?.user?.id||null,
   getStatus:()=>({
    signedIn:Boolean(session?.access_token),email:session?.user?.email||'',
    enabled,revision,conflicted,pendingSaves,unsynced,reauthRequired,ownerBound:Boolean(ownerUserId),syncMetaWriteFailed,sessionStorageWriteFailed

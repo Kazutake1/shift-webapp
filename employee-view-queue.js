@@ -1,16 +1,16 @@
 import {publicationPlan} from './employee-view-projection.js';
 const key='shift-viewer-publication-lab-v2';
-export function createViewerCoordinator({storage,owner,mappings,readAccepted,publish,report=()=>{},now=()=>new Date()}){
+export function createViewerCoordinator({storage,owner,mappings,readAccepted,publish,report=()=>{},now=()=>new Date(),plan=publicationPlan,storageKey=key}){
  if(!owner)throw Error('管理者の確認が必要です');
  let busy=null,pending=0;
  try{
-  const raw=storage.getItem(key);
+  const raw=storage.getItem(storageKey);
   if(raw){const saved=JSON.parse(raw);if(saved.owner!==owner||!Number.isSafeInteger(saved.pending)||saved.pending<0)throw Error('別の店舗管理者の待機データ');pending=saved.pending;}
  }catch{throw Error('公開状態を復元できません。設定を確認してください。');}
  function persist(next){
   const value=JSON.stringify({owner,pending:next});
-  storage.setItem(key,value);
-  if(storage.getItem(key)!==value)throw Error('公開状態の保存に失敗');
+  storage.setItem(storageKey,value);
+  if(storage.getItem(storageKey)!==value)throw Error('公開状態の保存に失敗');
   pending=next;
  }
  function accepted(event){
@@ -26,7 +26,7 @@ export function createViewerCoordinator({storage,owner,mappings,readAccepted,pub
     if(!current||current.owner!==owner||current.revision<pending){report('pending');return 'pending';}
     // Store the fact a publication is pending BEFORE touching Firebase.
     persist(current.revision);
-    const jobs=publicationPlan(current,mappings,now());
+    const jobs=plan(current,mappings,now());
     for(const job of jobs)await publish(job);
     // A later accepted event may have superseded while publishing.
     if(pending!==current.revision){report('pending');return 'pending';}

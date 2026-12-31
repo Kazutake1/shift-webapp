@@ -1553,6 +1553,8 @@ test('公開ビルドは明示的に確認済みのファイルのみを配信�
   mkdirSync(join(folder,'scripts'));
   copyFileSync(new URL('../scripts/build-cloudflare.mjs',import.meta.url),join(folder,'scripts','build-cloudflare.mjs'));
   for(const filename of assets)writeFileSync(join(folder,filename),'reviewed test fixture');
+  const config=join(folder,'employee-view-config.js');
+  copyFileSync(new URL('../employee-view-config.js',import.meta.url),config);
   writeFileSync(join(folder,'accidental-secret.js'),'UNREVIEWED_TEST_CONTENT');
   writeFileSync(join(folder,'.env'),'UNREVIEWED_ENV_TEST_CONTENT');
   execFileSync(process.execPath,['scripts/build-cloudflare.mjs'],{cwd:folder,timeout:20000,stdio:'pipe'});
@@ -1560,6 +1562,15 @@ test('公開ビルドは明示的に確認済みのファイルのみを配信�
   assert.deepEqual(actual,assets);
   assert.equal(actual.includes('accidental-secret.js'),false);
   assert.equal(actual.includes('.env'),false);
+  for(const fixture of [
+   'export const employeeViewConfig=Object.freeze({enabled:true});\n',
+   'export const employeeViewConfig=Object.freeze({enabled:false,mappings:[{owner:\'fictional-owner\'}]});\n',
+   '// fictional unreviewed field\nexport const employeeViewConfig=Object.freeze({enabled:false});\n'
+  ]){
+   writeFileSync(config,fixture);
+   assert.throws(()=>execFileSync(process.execPath,['scripts/build-cloudflare.mjs'],{cwd:folder,timeout:20000,stdio:'pipe'}),err=>err.status!==0&&String(err.stderr).includes('Employee viewer release is held'));
+   assert.equal(readFileSync(join(folder,'dist','employee-view-config.js'),'utf8'),'export const employeeViewConfig=Object.freeze({enabled:false});\n');
+  }
  }finally{
   rmSync(folder,{recursive:true,force:true});
  }

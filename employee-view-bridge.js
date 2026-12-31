@@ -29,7 +29,7 @@ export function createEmployeeViewBridge({config,cloud,storage,adapter,report=()
  return {
   enabled:true,
   onAcceptedSchedule:event=>{if(alive&&coordinator.accepted(event))queue();},
-  onStatus:()=>{if(ready()&&coordinator.status().pending)queue();},
+  onStatus:()=>{if(ready()&&(coordinator.status().pending||coordinator.status().maintenancePending))queue();},
   retry,
   disconnect:()=>{alive=false;again=false;},
   status:()=>({enabled:alive,...coordinator.status()})

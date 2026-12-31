@@ -8,7 +8,9 @@ import {createStateManager} from './state-manager.js';
 import {createPrintPdf} from './print-pdf.js';
 import {createCloudSync} from './cloud-sync.js';
 import {employeeViewConfig} from './employee-view-config.js';
+import {verifyPilotPublisher,pilotCode,pilotConnectionMessage} from './employee-view-connection.js';
 import {createEmployeeViewBridge} from './employee-view-bridge.js';
+import {createProductionEmployeeView} from './employee-view-production.js';
 import {localToday,hasDueUnconfirmedWeeks,prepareWeekFinalizations,highlightedWeekChanges,clearCellHighlight} from './week-finalization.js';
 const $=s=>document.querySelector(s);
 const CLOUD_CONFLICT_MESSAGE='別の端末でシフトが更新されています。\n\nこの端末からの保存・削除は停止しました。\n設定 → 複数端末共有 →「クラウドから最新を読み込む」を実行してください。';
@@ -32,7 +34,7 @@ function setUndoAvailable(available){
  document.querySelectorAll('[data-undo]').forEach(button=>button.disabled=!available);
 }
 
-let cloudSync=null,employeeView=null;
+let cloudSync=null,employeeView=null,employeeViewMessage='',employeeViewStatus=null;
 const stateManager=createStateManager({
  onStatus:setSaveStatus,
  onUndoChange:setUndoAvailable,
@@ -141,6 +143,7 @@ window.addEventListener('pageshow',()=>{if(printRequested)schedulePrintRecovery(
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&printRequested)schedulePrintRecovery(300);});
 window.addEventListener('storage',event=>{
  if(!stateManager.handleStorageEvent(event))return;
+ employeeView?.disconnect();
  alert('別のタブまたはウインドウでシフトデータが変更されました。上書きを防ぐため、この画面からの保存を停止しました。アプリを開き直してください。');
 });
 
@@ -419,19 +422,50 @@ document.querySelectorAll('[data-undo]').forEach(b=>b.onclick=undo);
 $('#stores').onclick=openStores;$('#backup').onclick=openBackup;
 function openEmployeeView(){
  const body=openDialog('従業員閲覧');
- body.append(el('p',{role:'status'},'連携：OFF'));
- hint(body,'店舗の公開設定が未完了のため、シフトは送信されません。');
+ const production=employeeViewConfig.enabled===true&&employeeViewConfig.mode==='production';
+ const linked=el('p',{role:'status'},production&&employeeView?.connected()?'連携：接続済み':'連携：OFF');body.append(linked);
+ const selected=stateManager.getRoot().activeStoreId;
+ body.append(el('p',{},'対象店舗：'+stateManager.getState().store));
+ body.append(el('p',{},'閲覧用店舗コード：'+pilotCode));
  const result=el('div',{id:'employee-view-store-info',class:'employee-view-store-info','aria-live':'polite'});
  result.hidden=true;
- const check=button('店舗IDを確認',()=>{
-  if(!result.hidden){result.hidden=true;result.replaceChildren();check.setAttribute('aria-expanded','false');return;}
+ const idCheck=button('店舗IDを確認',()=>{
+  if(!result.hidden){result.hidden=true;result.replaceChildren();idCheck.setAttribute('aria-expanded','false');return;}
   const selected=stateManager.getState();
   result.replaceChildren(el('p',{},`店舗名：${selected.store}`),el('p',{},`店舗ID：${selected.id}`));
-  result.hidden=false;check.setAttribute('aria-expanded','true');
+  result.hidden=false;idCheck.setAttribute('aria-expanded','true');
  });
- check.setAttribute('aria-controls',result.id);check.setAttribute('aria-expanded','false');
- $('#editor').addEventListener('close',()=>{result.hidden=true;result.replaceChildren();check.setAttribute('aria-expanded','false');},{once:true});
- body.append(check,result);
+ idCheck.setAttribute('aria-controls',result.id);idCheck.setAttribute('aria-expanded','false');
+ $('#editor').addEventListener('close',()=>{result.hidden=true;result.replaceChildren();idCheck.setAttribute('aria-expanded','false');},{once:true});
+ body.append(idCheck,result);
+ const password=el('input',{type:'password',autocomplete:'current-password',minlength:'8',required:''});
+ const status=el('p',{role:'status','aria-live':'polite'});if(production){status.textContent=employeeViewMessage;employeeViewStatus=status;}
+ $('#editor').addEventListener('close',()=>{password.value='';if(employeeViewStatus===status)employeeViewStatus=null;},{once:true});
+ const actions=el('div',{class:'actions'});
+ const check=button(production?'連携開始':'接続確認',async()=>{
+  if(!password.reportValidity()||stateManager.getRoot().activeStoreId!==selected)return;
+  const secret=password.value;password.value='';check.disabled=true;password.disabled=true;
+  status.textContent='接続確認中…';
+  const controller=new AbortController(),dialog=$('#editor');
+  const cancel=()=>controller.abort();
+  dialog.addEventListener('close',cancel,{once:true});
+  const timeout=setTimeout(cancel,15000);
+  try{
+   if(production){await employeeView.connect({password:secret,signal:controller.signal});linked.textContent='連携：接続済み';employeeViewMessage='送信準備中…';}
+   else await verifyPilotPublisher({password:secret,signal:controller.signal});
+   if(!controller.signal.aborted&&body.contains(status)&&stateManager.getRoot().activeStoreId===selected)
+    status.textContent=production?employeeViewMessage:'接続確認済み。シフト送信はOFFのままです。';
+  }catch(error){if(!controller.signal.aborted&&body.contains(status)&&stateManager.getRoot().activeStoreId===selected)status.textContent=pilotConnectionMessage(error);}
+  finally{
+   clearTimeout(timeout);dialog.removeEventListener('close',cancel);
+   password.disabled=false;check.disabled=false;
+   if(controller.signal.aborted&&dialog.open&&body.contains(status))status.textContent='接続確認が中断されました。';
+  }
+ },'primary');
+ actions.append(check);
+ if(production)actions.append(button('連携停止',()=>{employeeView?.disconnect();linked.textContent='連携：OFF';employeeViewMessage='';status.textContent='';}));
+ body.append(field('公開担当パスワード',password),actions,status);
+ if(!production)hint(body,'接続確認のみ行います。シフトは送信されません。');
 }
 $('#employee-view').onclick=openEmployeeView;
 
@@ -523,6 +557,7 @@ function openCloudSync(){
 }
 $('#cloud-sync').onclick=openCloudSync;
 $('#store').onchange=e=>selectStore(e.target.value);
+$('#store').addEventListener('change',()=>employeeView?.onStatus());
 let previewObserver=null;
 function closePreview(){
  previewPdfGeneration++;
@@ -654,13 +689,14 @@ cloudSync=createCloudSync({
  onRemoteLoaded:()=>{render();autoConfirmOverdue();},
  canAutoApply:()=>!$('#editor')?.open&&!preview&&!printLayoutActive
 });
-// No Firebase session, network adapter or store mapping is configured in this release.
-try{employeeView=createEmployeeViewBridge({config:employeeViewConfig,cloud:cloudSync});}
+// The production sender is unreachable until a separately approved release enables it.
+try{employeeView=employeeViewConfig.mode==='fixture'?createEmployeeViewBridge({config:employeeViewConfig,cloud:cloudSync}):createProductionEmployeeView({config:employeeViewConfig,cloud:cloudSync,getSelectedStore:()=>stateManager.getRoot().activeStoreId,storage:localStorage,report:(kind)=>{const messages={published:'シフト送信済み',pending:'シフト送信待ち', 'cleanup-pending':'旧版整理待ち','pending-storage-error':'連携状態の保存に失敗しました。'};if(messages[kind]){employeeViewMessage=messages[kind];if(employeeViewStatus)employeeViewStatus.textContent=employeeViewMessage;}}});}
 catch{employeeView=null;} // Optional integration must not prevent manager startup.
 render();stateManager.save(false,false,false);showSettings();
 cloudSync.initialize().then(()=>{autoConfirmOverdue();showStartupBirthdayPopup();},()=>showStartupBirthdayPopup());
 const checkCloudUpdate=()=>{if(!document.hidden)cloudSync.checkForRemoteUpdate();};
-const retryCloudUpdate=()=>{if(!document.hidden)cloudSync.checkForRemoteUpdate({force:true});};
+const retryCloudUpdate=()=>{if(!document.hidden)cloudSync.checkForRemoteUpdate({force:true});employeeView?.onStatus();};
+window.addEventListener('pagehide',()=>employeeView?.disconnect());
 window.addEventListener('online',retryCloudUpdate);
 window.addEventListener('focus',checkCloudUpdate);
 window.addEventListener('pageshow',checkCloudUpdate);

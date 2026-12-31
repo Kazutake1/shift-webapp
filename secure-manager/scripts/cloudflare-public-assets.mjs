@@ -12,6 +12,7 @@ export const publicAssets=Object.freeze([
   'secure-session.js',
   'secure-bootstrap.js',
   'sync-journal.js',
+  'sync-differences.js',
   'secure-sync-controller.js',
   'print-pdf.js',
   'backup-dialog.js',

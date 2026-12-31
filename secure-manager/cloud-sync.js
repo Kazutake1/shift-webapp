@@ -582,7 +582,7 @@ export function createCloudSync({
  }
 
  return {
-  initialize,signIn,signOut,changePassword,reloadFromCloud,queueSave,checkForRemoteUpdate,getAcceptedScheduleForPublication,inspectMigration,activateFixtureSync:()=>secureFixtureController?.activate(),flushFixtureSync:()=>secureFixtureController?.flush(),deactivateFixtureSync:()=>{resumeRequested=false;secureFixtureController?.deactivate();},pullFixtureSync:()=>secureFixtureController?.pull(),
+  initialize,signIn,signOut,changePassword,reloadFromCloud,queueSave,checkForRemoteUpdate,getAcceptedScheduleForPublication,inspectMigration,inspectDifferences:()=>secureFixtureController?.inspectDifferences(),activateFixtureSync:()=>secureFixtureController?.activate(),flushFixtureSync:()=>secureFixtureController?.flush(),deactivateFixtureSync:()=>{resumeRequested=false;secureFixtureController?.deactivate();},pullFixtureSync:()=>secureFixtureController?.pull(),
   getStatus:()=>({
    signedIn:Boolean(session?.access_token),email:session?.user?.email||'',
    enabled,revision,conflicted,pendingSaves,unsynced,reauthRequired,...(migrationReadOnly?{migrationReadOnly,migrationResult:isVerifiedMigrationBackup()||secureFixtureController?.getStatus().journal==='clean'?migrationResult:'復元未確認',fixtureSync:secureFixtureController?.getStatus()}:{}),ownerBound:Boolean(ownerUserId),syncMetaWriteFailed,sessionStorageWriteFailed

@@ -742,3 +742,18 @@ body.vault-locked > :not(#vault-gate){visibility:hidden!important}
 @media screen and (max-width:520px){
  .aggregation-table.with-break :is(th,td){padding:8px 3px}
 }
+
+/* Read-only comparison; never place recovery controls inside the result. */
+#editor:has(.sync-differences){width:min(760px,calc(100vw - 32px))}
+.sync-differences{min-width:0;overflow-wrap:anywhere}
+.sync-diff-status{font-weight:700;margin:0 0 12px;color:var(--ui-text,#172b38)}
+.sync-diff-summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 12px;padding:12px 0;margin:0;border-block:1px solid var(--ui-line,#dde4e8)}
+.sync-diff-summary dd,.sync-diff-sides dd{margin:0;font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere}
+.sync-diff-summary dt,.sync-diff-sides dt{color:var(--ui-muted,#546a78);font-size:.9em}
+.sync-diff-row{padding:14px 0;border-bottom:1px solid var(--ui-line,#dde4e8)}
+.sync-diff-row h3{font-size:1em;margin:0 0 5px}
+.sync-diff-field{margin:0 0 8px;color:var(--ui-muted,#546a78)}
+.sync-diff-sides{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0}
+.sync-diff-sides>div{background:var(--ui-soft,#f3f6f5);border-radius:8px;padding:10px;min-width:0}
+.sync-diff-actions{flex-wrap:wrap}
+.sync-diff-result>button{width:100%}

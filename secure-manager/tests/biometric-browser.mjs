@@ -100,9 +100,9 @@ async function trial(browser,name,mode){
   }
   await p.goto(base);await p.locator('#vault-gate').waitFor();assert.equal(await p.locator('#vault-biometric-unlock').isVisible(),false);assert.equal(await p.locator('.appbar').isVisible(),false);
   await seedExisting(p);await unlockPass(p);const initial=await privateData(p);assert.equal(initial.store,'架空の既存店');assert.equal(initial.note,'架空の非公開備考');assert.deepEqual(JSON.parse(initial.auth),{owner:'fixture-owner',phase:'signed-out'});test('old encrypted envelope and existing private/auth data read by unchanged password');
-  await p.waitForFunction(()=>navigator.serviceWorker.controller!==null);await p.waitForFunction(async()=> (await caches.keys()).includes('shift-ipad-step1-shell-encrypted-sync-auth-candidate-v10'));
+  await p.waitForFunction(()=>navigator.serviceWorker.controller!==null);await p.waitForFunction(async()=> (await caches.keys()).includes('shift-ipad-step1-shell-encrypted-sync-auth-candidate-v11'));
   const keys=await p.evaluate(()=>caches.keys());assert.ok(!keys.includes('shift-ipad-step1-shell-encrypted-sync-auth-candidate-v4')&&keys.includes('unrelated-fixture'));
-  const assets=await p.evaluate(async()=>{const c=await caches.open('shift-ipad-step1-shell-encrypted-sync-auth-candidate-v10');return (await c.keys()).map(r=>new URL(r.url).pathname);});assert.ok(assets.includes('/biometric-prf.js')&&assets.includes('/biometric-settings.js')&&assets.includes('/shift-aggregation.js'));test('old SW cache evicted, unrelated cache preserved; new modules cached');
+  const assets=await p.evaluate(async()=>{const c=await caches.open('shift-ipad-step1-shell-encrypted-sync-auth-candidate-v11');return (await c.keys()).map(r=>new URL(r.url).pathname);});assert.ok(assets.includes('/biometric-prf.js')&&assets.includes('/biometric-settings.js')&&assets.includes('/shift-aggregation.js')&&assets.includes('/sync-differences.js'));test('old SW cache evicted, unrelated cache preserved; new modules cached');
   await panel(p);await p.getByRole('button',{name:'登録準備',exact:true}).waitFor();
   const before=await meta(p);
   await p.locator('#editor').getByLabel('端末暗号化パスフレーズ',{exact:true}).fill('fake-wrong-passphrase');

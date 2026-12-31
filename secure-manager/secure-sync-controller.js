@@ -3,6 +3,7 @@
 import {storageKey} from './stores.js';
 import {projectScheduleRoot,mergeScheduleRoot} from './schedule-sync.js';
 import {journalKey,parseJournal,validateJournal,canonical,sharedDigest} from './sync-journal.js';
+import {compareSharedSchedules} from './sync-differences.js';
 export function createSecureSyncController({storage,getOwner,verifyAdmin,readRemote,patchExisting,isVerifiedBackup=()=>false,onStatus=()=>{},onRemoteApplied=()=>true,canAutoApply=()=>true}){
  let active=false,busy=false,epoch=0,phase='未接続',automatic=false;
  const status=value=>{phase=value;onStatus(value);return {ok:value==='同期準備完了'||value==='同期済み'||value==='受信済み',status:value};};
@@ -86,6 +87,25 @@ export function createSecureSyncController({storage,getOwner,verifyAdmin,readRem
   const result=await activate();if(!result.ok||!automatic||!canAutoApply())return result;
   return flush();
  }
+ // Compare without activation, writes, restoring, or replacing the journal.
+ // Existing owner and admin authorization are required even for a stopped journal.
+ async function inspectDifferences(){
+  if(busy)return {ok:false,message:'別の同期処理中です。再確認してください。'};
+  busy=true;
+  try{
+   await idle();const owner=ownerNow(),token=epoch,raw=rootText(),prior=journal();
+   if(!owner||!prior||prior.owner!==owner||!await verifyAdmin(owner))return {ok:false,message:'この端末の同期記録と管理者を確認できません。'};
+   check(owner,token,raw);
+   const remote=await remoteRow(owner);check(owner,token,raw);
+   const local=JSON.parse(raw),localDigest=await sharedDigest(local);
+   const result=compareSharedSchedules(local,remote.payload);
+   check(owner,token,raw);
+   if(!sameJournal(prior,journal()))throw Error('JOURNAL_CHANGED');
+   return {ok:true,...result,phase:prior.phase,localRevision:prior.revision,cloudRevision:remote.revision,localChanged:localDigest!==prior.baseDigest,cloudChanged:remote.digest!==prior.baseDigest};
+  }catch{return {ok:false,message:'差分を確認できませんでした。通信や管理者の接続状態を確認して再試行してください。'};}
+  finally{busy=false;}
+ }
+ function sameJournal(a,b){return canonical(a)===canonical(b);}
  function deactivate(){epoch++;active=false;automatic=false;status('同期停止中');}
- return {activate,flush,pull,poll,resume,deactivate,getStatus:()=>({active,busy,phase,journal:journal()?.phase??'未登録'})};
+ return {activate,flush,pull,poll,resume,inspectDifferences,deactivate,getStatus:()=>({active,busy,phase,journal:journal()?.phase??'未登録'})};
 }

@@ -28,11 +28,11 @@ import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 
-test('reviewed v197 asset set rejects missing, extra, duplicate and substituted entries',()=>{
+test('reviewed v202 asset set rejects missing, extra, duplicate and substituted entries',()=>{
  const names=[...publicAssets];
- assert.equal(names.length,41);
- assert.equal(assertReviewedAssets(names),40);
- assert.ok(names.includes('shift-aggregation.js')&&names.includes('_headers'));
+ assert.equal(names.length,42);
+ assert.equal(assertReviewedAssets(names),41);
+ assert.ok(names.includes('shift-aggregation.js')&&names.includes('sync-differences.js')&&names.includes('_headers'));
  for(const other of [names.slice(1),[...names,'unreviewed.js'],[...names.slice(1),'unreviewed.js'],[...names.slice(1),names[1]]]){
   assert.throws(()=>assertReviewedAssets(other),/Unreviewed asset set/);
  }
@@ -49,7 +49,7 @@ test('real fixture and production builds match the reviewed gate before deploy',
    const env={...process.env,SHIFT_BUILD_MODE:mode,SHIFT_SUPABASE_URL:'https://shiftfictional.supabase.co',SHIFT_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_FICTIONAL_ONLY_TEST_123456'};
    execFileSync(process.execPath,[script],{cwd:dir,env});
    const names=await readdir(join(dir,'dist'));
-   assert.equal(assertReviewedAssets(names),40);
+   assert.equal(assertReviewedAssets(names),41);
    assert.equal(names.includes('unreviewed.js'),false);
   }
  }finally{await rm(dir,{recursive:true,force:true});}

@@ -43,6 +43,23 @@ try{for(const [name,engine] of Object.entries({chromium,webkit})){
  await p.waitForFunction(()=>document.querySelector('#cloud-sync-status').textContent.includes('受信済み'));
  await p.locator('#vault-gate').waitFor({state:'hidden'});await p.waitForFunction(()=>!document.body.classList.contains('vault-pending'));assert.equal((await durableJournal(p)).revision,8);assert.equal((await read(p)).root.stores[0].fixed[0].text,'架空自動受信');assert.equal(patches,2);n++;
  remote={...remote,revision:9};await editFixed(p,'架空競合三');await p.waitForFunction(()=>document.querySelector('#cloud-sync-status').textContent.includes('別端末更新・要確認'));assert.equal(patches,2);assert.equal((await durableJournal(p)).phase,'dirty');assert.equal((await read(p)).root.stores[0].fixed[0].text,'架空競合三');n++;await p.locator('#settings').click();await p.locator('#cloud-sync').click();await p.locator('#editor').getByRole('button',{name:'クラウドから最新を読み込む'}).click();await p.getByText('同期：未同期データあり・受信停止',{exact:true}).waitFor();assert.equal((await read(p)).root.stores[0].fixed[0].text,'架空競合三');n++;
+ // The recovery screen compares the actual stopped fixture without reading in or writing any shift.
+ const beforeDiff=await read(p),journalBefore=await durableJournal(p);
+ await p.locator('#editor').getByRole('button',{name:'差分を確認',exact:true}).click();
+ await p.getByText('同期の差分確認',{exact:true}).waitFor();
+ await p.getByText('差分：1件',{exact:true}).waitFor();
+ await p.getByText('架空競合三',{exact:false}).last().waitFor();
+ assert.equal(patches,2);assert.deepEqual((await read(p)).root,beforeDiff.root);assert.deepEqual(await durableJournal(p),journalBefore);
+ for(const width of [1180,834,390,320]){
+  await p.setViewportSize({width,height:820});
+  assert.equal(await p.locator('.sync-differences').evaluate(e=>e.scrollWidth<=e.clientWidth+1),true);
+ }
+ failRead=true;await p.getByRole('button',{name:'再確認',exact:true}).click();
+ await p.getByText('差分を確認できませんでした。通信や管理者の接続状態を確認して再試行してください。',{exact:true}).waitFor();
+ assert.equal(await p.locator('.sync-diff-row').count(),0);assert.deepEqual(await durableJournal(p),journalBefore);
+ failRead=false;await p.getByRole('button',{name:'再確認',exact:true}).click();await p.getByText('差分：1件',{exact:true}).waitFor();
+ await p.locator('#close').click();await p.locator('.sync-differences').waitFor({state:'detached'});assert.equal(await p.locator('.sync-diff-row').count(),0);
+ assert.equal(patches,2);assert.deepEqual((await read(p)).root,beforeDiff.root);assert.deepEqual(await durableJournal(p),journalBefore);n++;
  assert.equal(external,0);assert.equal(await p.evaluate(()=>localStorage.length),0);n++;console.log(name,'production-mode secure sync browser checks',n);
  }finally{await ctx.close();await browser.close();}
 }}finally{server.close();}console.log('TOTAL_PASS',n);

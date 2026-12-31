@@ -560,10 +560,53 @@ function openCloudPasswordChange(){
  },'primary');
  actions.append(back,change);body.append(error,result,actions);
 }
+function openSyncDifferences(){
+ const body=openDialog('同期の差分確認'),wrap=el('section',{class:'sync-differences','aria-label':'同期の差分'});
+ const result=el('div',{class:'sync-diff-result'}),status=el('p',{role:'status',class:'sync-diff-status'});
+ const back=button('戻る',openCloudSync);
+ const check=button('再確認',inspect,'primary');
+ const actions=el('div',{class:'actions sync-diff-actions'});actions.append(back,check);
+ wrap.append(status,result,actions);body.append(wrap);
+ hint(wrap,'シフト表の比較のみです。端末・クラウドの保存データは変更しません。');
+ $('#editor').addEventListener('close',()=>wrap.remove(),{once:true});
+ async function inspect(){
+  check.disabled=true;result.replaceChildren();status.textContent='差分を確認しています…';
+  try{
+   const info=await cloudSync.inspectDifferences();
+   if(!wrap.isConnected||!$('#editor').open)return;
+   if(!info?.ok){status.textContent=info?.message||'差分を確認できませんでした。';return;}
+   status.textContent=info.identical?'シフト表の内容は一致しています。':`差分：${info.rows.length}件`;
+   const phase={clean:'同期済み記録',dirty:'未同期の記録',blocked:'復元後の確認待ち',inflight:'前回送信結果未確定'}[info.phase];
+   const summary=el('dl',{class:'sync-diff-summary'});
+   for(const [label,value] of [['同期記録',phase],['最終同期版',String(info.localRevision)],['クラウド版',String(info.cloudRevision)],['最終同期からの端末変更',info.localChanged?'あり':'なし'],['最終同期からのクラウド変更',info.cloudChanged?'あり':'なし']]){
+    summary.append(el('dt',{},label),el('dd',{},value));
+   }
+   result.append(summary);
+   if(!info.rows.length)return;
+   const list=el('div',{class:'sync-diff-list'}),more=button('さらに表示',showMore),count=el('p',{class:'hint',role:'status'});
+   let offset=0;
+   function showMore(){
+    for(const row of info.rows.slice(offset,offset+40)){
+     const item=el('article',{class:'sync-diff-row'});
+     item.append(el('h3',{},row.store+' ／ '+row.date),el('p',{class:'sync-diff-field'},row.field));
+     const sides=el('dl',{class:'sync-diff-sides'});
+     for(const [label,value] of [['この端末',row.local],['クラウド',row.cloud]]){
+      const side=el('div');side.append(el('dt',{},label),el('dd',{},value));sides.append(side);
+     }
+     item.append(sides);list.append(item);
+    }
+    offset=Math.min(offset+40,info.rows.length);count.textContent=`${offset}／${info.rows.length}件表示`;more.hidden=offset===info.rows.length;
+   }
+   result.append(list,count,more);showMore();
+  }catch{if(wrap.isConnected)status.textContent='差分を確認できませんでした。';}
+  finally{check.disabled=false;}
+ }
+ void inspect();
+}
 function openCloudSync(){
  const current=cloudSync.getStatus(),body=openDialog(current.migrationReadOnly&&!production?'移行検証':'複数端末共有');
  if(current.migrationReadOnly&&current.signedIn&&!current.reauthRequired){
-  hint(body,production?(current.fixtureSync?.active?'同期中：シフト表のみ共有':'同期停止中。旧版の最新バックアップを復元し、内容を照合してください。'):'移行検証：クラウド書込み停止中');
+  hint(body,production?(current.fixtureSync?.active?'同期中：シフト表のみ共有':current.fixtureSync&&current.fixtureSync.journal!=='未登録'?'同期停止中。差分を確認してください。':'同期停止中。旧版の最新バックアップを復元し、内容を照合してください。'):'移行検証：クラウド書込み停止中');
   const result=el('p',{role:'status'},`照合結果：${current.migrationResult}`),error=el('p',{class:'error',role:'alert'}),actions=el('div',{class:'actions'});
   const compare=button('シフト表を照合',async()=>{await runCloudAction(compare,async()=>{const info=await cloudSync.inspectMigration();result.textContent=`照合結果：${info.result}`;return true;},error);},'primary');
   const logout=button('ログアウト',async()=>{if(await runCloudAction(logout,()=>cloudSync.signOut(),error))close();});
@@ -572,7 +615,7 @@ function openCloudSync(){
    const start=button(production?'同期を開始':'架空同期を開始',async()=>{if(production&&!confirm('旧版・別端末での編集中の作業を終了し、この端末のバックアップとクラウドが一致していることを確認しましたか？'))return;await runCloudAction(start,async()=>{const info=await cloudSync.activateFixtureSync();syncResult.textContent=`${production?'同期':'架空同期'}：${info.status}`;return true;},error);});
    const flush=button(production?'同期を確認':'架空同期を確認',async()=>{await runCloudAction(flush,async()=>{const info=await cloudSync.flushFixtureSync();syncResult.textContent=`${production?'同期':'架空同期'}：${info.status}`;return true;},error);});
    const pull=button(production?'クラウドから最新を読み込む':'架空の最新シフトを読み込む',async()=>{await runCloudAction(pull,async()=>{const info=await cloudSync.pullFixtureSync();syncResult.textContent=`${production?'同期':'架空同期'}：${info.status}`;return true;},error);});
-   body.append(syncResult);actions.append(start,flush,pull);if(production)body.append(button('パスワード変更',openCloudPasswordChange));}
+   body.append(syncResult);if(current.fixtureSync.journal!=='未登録')body.append(button('差分を確認',openSyncDifferences,'primary'));actions.append(start,flush,pull);if(production)body.append(button('パスワード変更',openCloudPasswordChange));}
   body.append(result,error,actions);return;
  }
  if(current.signedIn&&!current.reauthRequired){

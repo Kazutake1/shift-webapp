@@ -39,3 +39,66 @@ test('編集中は自動受信しない、編集終了後に受信',async()=>{co
 test('ネット切断で止まった未同期変更は同一セッションかつ元の版一致時だけ復旧',async()=>{const f=fixture();await active(f);edit(f);await f.storage.whenIdle();f.setReadFail(true);await f.ctl.flush();assert.equal(f.patchCount,0);f.setReadFail(false);assert.equal((await f.ctl.poll()).status,'同期済み');assert.equal(f.patchCount,1);assert.equal(f.journal().phase,'clean');});
 test('応答喪失や別端末競合は自動再送しない',async()=>{const f=fixture();await active(f);edit(f);await f.storage.whenIdle();f.setUncertain('lost-after');await f.ctl.flush();await f.ctl.poll();assert.equal(f.patchCount,1);assert.equal(f.journal().phase,'inflight');const g=fixture();await active(g);edit(g);await g.storage.whenIdle();g.setRemote({...g.remote,revision:3});await g.ctl.flush();await g.ctl.poll();assert.equal(g.patchCount,0);assert.equal(g.journal().phase,'dirty');});
 test('明示的な同期停止後は自動更新しない',async()=>{const f=fixture();await active(f);f.ctl.deactivate();const before=f.reads;await f.ctl.poll();assert.equal(f.reads,before);assert.equal(f.patchCount,0);});
+
+
+test('差分確認は競合した端末とクラウドの読み取りのみ、同期記録も状態も不変',async()=>{
+ const f=fixture();await active(f);edit(f);await f.storage.whenIdle();
+ const remote=f.remote;remote.revision=3;remote.payload.stores[0].fixed[0]='架空クラウド変更';f.setRemote(remote);
+ await f.ctl.flush();assert.equal(f.ctl.getStatus().active,false);
+ const before=f.durable,st=f.ctl.getStatus(),writes=f.writes,reads=f.reads;
+ const result=await f.ctl.inspectDifferences();
+ assert.equal(result.ok,true);assert.equal(result.identical,false);assert.equal(result.phase,'dirty');
+ assert.equal(result.localRevision,2);assert.equal(result.cloudRevision,3);assert.equal(result.localChanged,true);assert.equal(result.cloudChanged,true);
+ assert.equal(result.rows.length,1);assert.equal(result.rows[0].local,'架空同期変更');assert.equal(result.rows[0].cloud,'架空クラウド変更');
+ assert.equal(f.reads,reads+1);assert.equal(f.patchCount,0);assert.equal(f.writes,writes);assert.deepEqual(f.durable,before);assert.deepEqual(f.ctl.getStatus(),st);
+});
+test('差分確認は同じシフト内容で版だけ異なることも判定',async()=>{
+ const f=fixture();await active(f);f.setRemote({...f.remote,revision:3});await f.ctl.deactivate();
+ const before=f.durable,result=await f.ctl.inspectDifferences();
+ assert.equal(result.ok,true);assert.equal(result.identical,true);assert.deepEqual(result.rows,[]);assert.equal(result.localChanged,false);assert.equal(result.cloudChanged,false);assert.equal(result.cloudRevision,3);
+ assert.deepEqual(f.durable,before);assert.equal(f.ctl.getStatus().active,false);assert.equal(f.patchCount,0);
+});
+test('差分確認は別管理者・無権限・未登録では取得しない',async()=>{
+ const f=fixture();assert.equal((await f.ctl.inspectDifferences()).ok,false);assert.equal(f.reads,0);await active(f);
+ const before=f.durable,reads=f.reads;f.setAdmin(false);assert.equal((await f.ctl.inspectDifferences()).ok,false);
+ f.setAdmin(true);f.setOwner(other);assert.equal((await f.ctl.inspectDifferences()).ok,false);
+ assert.equal(f.reads,reads);assert.equal(f.patchCount,0);assert.deepEqual(f.durable,before);
+});
+test('差分確認の通信障害・不正な取得結果で一致や空データ扱いをしない',async()=>{
+ const f=fixture();await active(f);const before=f.durable,st=f.ctl.getStatus();f.setReadFail(true);
+ const result=await f.ctl.inspectDifferences();assert.equal(result.ok,false);assert.equal(result.rows,undefined);
+ f.setReadFail(false);f.setRemote({...f.remote,owner_id:other});assert.equal((await f.ctl.inspectDifferences()).ok,false);
+ f.setRemote(null);assert.equal((await f.ctl.inspectDifferences()).ok,false);
+ assert.deepEqual(f.durable,before);assert.deepEqual(f.ctl.getStatus(),st);assert.equal(f.patchCount,0);
+});
+test('差分確認は送信未確定記録を消さず比較できる',async()=>{
+ const f=fixture();await active(f);edit(f);await f.storage.whenIdle();f.setUncertain('lost-after');await f.ctl.flush();
+ const before=f.durable,patch=f.patchCount,result=await f.ctl.inspectDifferences();
+ assert.equal(result.ok,true);assert.equal(result.phase,'inflight');assert.equal(result.identical,true);assert.deepEqual(f.durable,before);assert.equal(f.patchCount,patch);assert.equal(f.ctl.getStatus().active,false);
+});
+test('差分確認は固定作業・日付ごとの勤務・研修・週確定日時・作成週を区別し私的項目と位置を除外',async()=>{
+ const {compareSharedSchedules}=await import('../sync-differences.js');
+ const {emptyWeek}=await import('../model.js');
+ const local=migrate(),remote=projectScheduleRoot(local),s=local.stores[0],r=remote.stores[0],week=s.current,d=s.weeks[week].days[0],rd=r.weeks[week].days[0];
+ d.notes='架空非公開備考';s.employees[0].birthDate='2000-01-01';
+ assert.equal(compareSharedSchedules(local,remote).identical,true);
+ d.shifts[0][0].end-=15;
+ rd.extras[0]={type:'task',text:'架空臨時作業',start:360,end:540};
+ r.fixed[0]='架空クラウド固定作業';
+ s.weeks['2027-01-04']=emptyWeek('2027-01-04');
+ s.weeks[week].confirmation={confirmedAt:'2026-12-31T01:00:00Z',snapshot:{days:s.weeks[week].days.map(x=>({shifts:clone(x.shifts),extras:clone(x.extras),notes:x.notes}))}};
+ const before=clone(local),after=clone(remote),result=compareSharedSchedules(local,remote);
+ assert.equal(result.identical,false);assert.ok(result.rows.some(x=>x.date===d.date&&x.field.startsWith('従業員①')));assert.ok(result.rows.some(x=>x.field.startsWith('臨時・研修')));
+ assert.ok(result.rows.some(x=>x.field==='週の確定日時'));assert.ok(result.rows.some(x=>x.field==='週の作成状況'));assert.ok(result.rows.some(x=>x.field.startsWith('固定作業')));
+ assert.ok(!JSON.stringify(result).includes('架空非公開備考'));assert.ok(!JSON.stringify(result).includes('2000-01-01'));assert.deepEqual(local,before);assert.deepEqual(remote,after);
+});
+
+test('共有名が匿名でもこの端末の名簿で従業員の違いを判別表示、非共有属性は出さない',async()=>{
+ const {compareSharedSchedules}=await import('../sync-differences.js');
+ const local=migrate(),store=local.stores[0],day=store.weeks[store.current].days[0],remote=projectScheduleRoot(local);
+ store.employees[0].birthDate='2000-01-01';store.employees[1].employeeNumber='架空番号';
+ const r=remote.stores[0].weeks[store.current].days[0].shifts[0][0];r.employeeId=store.employees[1].id;
+ const result=compareSharedSchedules(local,remote);
+ assert.equal(result.rows.length,1);assert.ok(result.rows[0].local.includes(store.employees[0].name));assert.ok(result.rows[0].cloud.includes(store.employees[1].name));
+ assert.ok(!JSON.stringify(result).includes('2000-01-01'));assert.ok(!JSON.stringify(result).includes('架空番号'));assert.equal(day.shifts[0][0].employeeId,store.employees[0].id);
+});

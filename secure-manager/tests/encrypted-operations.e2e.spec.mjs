@@ -1653,6 +1653,7 @@ test.describe('コンパクトな設定メニュー',()=>{
  test('承認済み2列5段・1列切替、10項目・状態・画面遷移を維持',async({page})=>{
   const external=[];
   await page.route('**/*',route=>{if(new URL(route.request().url()).hostname==='127.0.0.1')return route.continue();external.push(route.request().url());return route.abort();});
+  await page.addInitScript(()=>Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>false}));
   await openApp(page);const before=await savedRoot(page);
   await page.locator('#settings').click();
   const menu=page.locator('#settings-page .settings-menu'),groups=menu.locator('.settings-group');
@@ -1660,7 +1661,9 @@ test.describe('コンパクトな設定メニュー',()=>{
   await expect(menu.getByRole('heading')).toHaveText(['店舗・シフト','データ・端末']);
   await expect(groups).toHaveCount(2);await expect(menu.getByRole('button')).toHaveCount(10);
   for(let i=0;i<2;i++)await expect(groups.nth(i).getByRole('button')).toHaveText(groupsExpected[i]);
-  await expect(page.locator('#settings-store')).toBeVisible();await expect(page.locator('#backup-date')).toBeVisible();await expect(page.locator('#cloud-sync-status')).toBeVisible();
+  await expect(page.locator('#settings-store')).toBeVisible();await expect(page.locator('#backup-date')).toHaveAttribute('role','status');
+  // A fresh fixture deliberately has no backup timestamp yet. It becomes visible after export.
+  await expect(page.locator('#backup-date')).toBeEmpty();await expect(page.locator('#cloud-sync-status')).toBeVisible();
   await expect(page.locator('#offline-status')).toHaveAttribute('role','status');
   for(const width of [1194,834,768,641,640,390,320]){
    await page.setViewportSize({width,height:834});
@@ -1684,7 +1687,15 @@ test.describe('コンパクトな設定メニュー',()=>{
   for(const [id,title] of [['stores','店舗管理'],['employees','従業員管理'],['aggregate-settings','シフト集計'],['fixed','固定作業設定'],['backup','バックアップ・復元'],['cloud-sync','移行検証'],['employee-view','従業員閲覧'],['vault-biometric','端末の本人確認']]){
    await page.locator('#'+id).click();await expect(page.locator('#dialog-title')).toHaveText(title);
    if(id==='employee-view')await expect(page.locator('#dialog-body [role=status]')).toHaveText('連携：OFF');
+   if(id==='backup'){
+    const passwords=page.locator('#editor input[autocomplete=new-password]');
+    await expect(passwords).toHaveCount(2);await passwords.first().fill('fake-backup-only');await passwords.last().fill('fake-backup-only');
+    await page.locator('#editor').getByRole('button',{name:'全店舗をバックアップ',exact:true}).click();
+    await expect(page.locator('#editor .backup-status')).toHaveText('全店舗のバックアップファイルを作成しました。');
+    await waitDurable(page);
+   }
    await page.locator('#close').click();await expect(menu).toBeVisible();
+   if(id==='backup'){await expect(page.locator('#backup-date')).toBeVisible();await expect(page.locator('#backup-date')).toContainText('最終バックアップ作成：');}
   }
   await page.locator('#birthday-list').click();await expect(page.locator('#birthday-page')).toBeVisible();await page.locator('#birthday-back').click();await expect(menu).toBeVisible();
   expect(await savedRoot(page)).toEqual(before);expect(external).toEqual([]);

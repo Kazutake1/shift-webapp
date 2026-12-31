@@ -2,10 +2,10 @@ name: Secure Manager Tests
 on:
   pull_request:
     branches: [main]
-    paths: ['secure-manager/**', '.github/workflows/secure-manager.yml', 'supabase-config.js']
+    paths: ['secure-manager/**', '.github/workflows/secure-manager.yml', '.github/workflows/deploy-secure-manager.yml', 'supabase-config.js']
   push:
     branches: [main, secure-manager-v193]
-    paths: ['secure-manager/**', '.github/workflows/secure-manager.yml', 'supabase-config.js']
+    paths: ['secure-manager/**', '.github/workflows/secure-manager.yml', '.github/workflows/deploy-secure-manager.yml', 'supabase-config.js']
 permissions:
   contents: read
 jobs:
@@ -27,6 +27,13 @@ jobs:
       - run: node --test tests/regression.test.mjs tests/employee-view.test.mjs tests/encrypted-auth.test.mjs tests/encrypted-bridge.test.mjs tests/migration-guard.test.mjs tests/secure-sync.test.mjs tests/cloudflare-ci-gate.test.mjs tests/cloudflare-auth-check.test.mjs tests/shift-aggregation.test.mjs
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run build:cloudflare
+      - name: Audit and dry-run deployment tooling without credentials
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          bash scripts/prepare-wrangler.sh
+          "$RUNNER_TEMP/shift-wrangler/node_modules/.bin/wrangler" deploy --config wrangler.jsonc --dry-run --outdir "$RUNNER_TEMP/shift-manager-dry-run"
       - name: Browser regression and offline
         run: |
           npx playwright test --config=playwright.encrypted.config.mjs

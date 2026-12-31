@@ -490,7 +490,7 @@ function openAggregation(){
  },'primary aggregation-calculate');
  from.addEventListener('input',clear);from.addEventListener('change',clear);
  to.addEventListener('input',clear);to.addEventListener('change',clear);
- wrap.append(range,breakOption,calculate,error,result,el('p',{class:'aggregation-caption'},'元の連続勤務で休憩を判定。期間途中でも按分しません。トレーニングを含み、重複時間は二重加算しません。'));
+ wrap.append(range,breakOption,calculate,error,result);
  body.append(wrap);
  $('#editor').addEventListener('close',()=>{if(wrap.isConnected)wrap.remove();if(aggregationInvalidate===clear)aggregationInvalidate=null;},{once:true});
 }
@@ -618,7 +618,7 @@ function openCloudSync(){
 $('#cloud-sync').onclick=openCloudSync;
 const biometricSettings=createBiometricSettings({openDialog,el,button,field,storage:protectedSession.storage,editor:$('#editor')});
 const bioButton=button('端末の本人確認',()=>{void biometricSettings.open();});bioButton.id='vault-biometric';
-const lockButton=button('ロック',()=>protectedSession.lock());lockButton.id='vault-lock';lockButton.setAttribute('aria-label','ロック');document.querySelector('#settings-page .settings-menu').append(bioButton,lockButton);
+const lockButton=button('ロック',()=>protectedSession.lock());lockButton.id='vault-lock';lockButton.setAttribute('aria-label','ロック');$('#settings-device-menu').append(bioButton,lockButton);
 $('#store').onchange=e=>selectStore(e.target.value);
 let previewObserver=null;
 function closePreview(){

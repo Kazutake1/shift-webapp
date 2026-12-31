@@ -2,10 +2,10 @@ name: Secure Manager Tests
 on:
   pull_request:
     branches: [main]
-    paths: ['secure-manager/**', '.github/workflows/secure-manager.yml', '.github/workflows/deploy-secure-manager.yml', 'supabase-config.js']
+    paths: ['secure-manager/**', '.github/workflows/regression-tests.yml', '.github/workflows/secure-manager.yml', '.github/workflows/deploy-secure-manager.yml', 'supabase-config.js']
   push:
     branches: [main, secure-manager-v193]
-    paths: ['secure-manager/**', '.github/workflows/secure-manager.yml', '.github/workflows/deploy-secure-manager.yml', 'supabase-config.js']
+    paths: ['secure-manager/**', '.github/workflows/regression-tests.yml', '.github/workflows/secure-manager.yml', '.github/workflows/deploy-secure-manager.yml', 'supabase-config.js']
 permissions:
   contents: read
 jobs:

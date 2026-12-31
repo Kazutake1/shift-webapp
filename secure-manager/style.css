@@ -323,13 +323,19 @@ body.print-layout #schedule tr{break-inside:avoid}
   #settings-page #settings-back,#birthday-page #birthday-back{background:#e8f5ed;color:#1c6241;border-color:#c4dfce}
   #settings-page #settings-back:hover,#birthday-page #birthday-back:hover{background:#d8eddf;color:#165c3b;border-color:#a9d2b8}
  #settings-page>.hint,#birthday-page>.hint,#backup-date{color:var(--ui-muted);font-size:13px;line-height:1.8}
- .settings-menu{display:block;margin-top:24px;border:1px solid var(--ui-line);border-radius:12px;background:#fff}
- #settings-page .settings-menu button{display:block;width:100%;min-height:68px;padding:16px 52px 16px 22px;border:0;border-bottom:1px solid var(--ui-line);border-radius:0;text-align:left;font-size:16px;font-weight:600;box-shadow:none}
+ #settings-page .settings-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:24px;margin-top:18px}
+ #settings-page .settings-group{min-width:0}
+ #settings-page .settings-group h2{margin:0 4px 10px;color:var(--ui-muted);font-size:14px;line-height:1.5;font-weight:600}
+ #settings-page .settings-rows{border:1px solid var(--ui-line);border-radius:12px;background:#fff}
+ #settings-page .settings-menu button{box-sizing:border-box;display:block;width:100%;min-width:0;min-height:54px;padding:12px 46px 12px 18px;border:0;border-bottom:1px solid var(--ui-line);border-radius:0;text-align:left;font-size:16px;font-weight:600;line-height:1.5;white-space:normal;overflow-wrap:anywhere;box-shadow:none}
  #settings-page .settings-menu button:first-child{border-radius:11px 11px 0 0}
  #settings-page .settings-menu button:last-child{border-bottom:0;border-radius:0 0 11px 11px}
  #settings-page .settings-menu button::before{content:none}
- #settings-page .settings-menu button::after{right:22px;color:#789784}
+ #settings-page .settings-menu button::after{right:18px;color:#789784}
  #settings-page .settings-menu button:hover{background:#f2faf4;color:#1c6241}
+ #settings-page .settings-menu #vault-lock::before{content:'';box-sizing:border-box;position:absolute;right:20px;top:calc(50% - 10px);width:10px;height:9px;border:1.5px solid #789784;border-bottom:0;border-radius:6px 6px 0 0;background:none}
+ #settings-page .settings-menu #vault-lock::after{content:'';box-sizing:border-box;top:calc(50% + 4px);width:14px;height:11px;border:1.5px solid #789784;border-radius:2px}
+ @media(max-width:640px){#settings-page .settings-menu{grid-template-columns:minmax(0,1fr);gap:18px}}
   dialog{padding:28px;border-radius:18px;border:1px solid #dfe9e1;background:#fff;color:var(--ui-ink);box-shadow:0 24px 80px #183c272b}
   dialog::backdrop{background:#203a2a55;backdrop-filter:blur(4px)}
   .dialog-top{margin:-28px -28px 24px;padding:24px 28px;background:var(--ui-wash);border-bottom:1px solid #dfe9e1}
@@ -690,9 +696,11 @@ body.vault-locked > :not(#vault-gate){visibility:hidden!important}
  .aggregation-range .field{margin:0;min-width:0;max-width:100%;gap:8px;line-height:20px}
  /* iPad Safari's native date controls otherwise retain intrinsic content width. */
  .aggregation-range input[type=datetime-local],.aggregation-scope{box-sizing:border-box;display:block;flex:0 0 var(--aggregation-control-height);width:100%;min-width:0;max-width:100%;height:var(--aggregation-control-height);min-height:var(--aggregation-control-height);max-height:var(--aggregation-control-height);margin:0}
- .aggregation-range input[type=datetime-local]{-webkit-appearance:none;appearance:none;padding:8px 8px;font-size:16px;line-height:normal;font-variant-numeric:tabular-nums}
- .aggregation-range input[type=datetime-local]::-webkit-date-and-time-value{min-width:0;margin:0;text-align:left}
- .aggregation-range input[type=datetime-local]::-webkit-datetime-edit{min-width:0;padding:0}
+ .aggregation-range input[type=datetime-local]{-webkit-appearance:none;appearance:none;padding:0 8px;font-size:16px;line-height:1.5;text-align:left;font-variant-numeric:tabular-nums}
+ /* Center native Safari date/time text in the 50px control without a second vertical inset. */
+ .aggregation-range input[type=datetime-local]::-webkit-date-and-time-value{display:flex;align-items:center;justify-content:flex-start;min-width:0;height:100%;margin:0;padding:0;line-height:1.5;text-align:left}
+ .aggregation-range input[type=datetime-local]::-webkit-datetime-edit{display:inline-flex;align-items:center;min-width:0;height:100%;padding:0;line-height:1.5}
+ .aggregation-range input[type=datetime-local]::-webkit-datetime-edit-fields-wrapper{padding:0}
  .aggregation-scope{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:3px;border:1px solid var(--ui-line,#dfe8e1);padding:2px;border-radius:9px;background:#f2f5f2}
  .aggregation-scope button{box-sizing:border-box;align-self:stretch;padding:4px 3px;min-height:44px;width:100%;min-width:0;max-width:100%;margin:0;font-size:14px;line-height:normal;white-space:nowrap;border-color:transparent;background:transparent}
  .aggregation-scope button[aria-pressed=true]{background:white;color:var(--ui-accent,#21754e);font-weight:700;border-color:#c4dfce}
@@ -708,7 +716,7 @@ body.vault-locked > :not(#vault-gate){visibility:hidden!important}
  .aggregation-table th:nth-child(1){width:34%}.aggregation-table th:nth-child(2){width:32%}.aggregation-table th:nth-child(3){width:34%}
  .aggregation-table :is(th,td):last-child{text-align:right}
  .aggregation-table td small{display:block;font-size:11px;color:var(--ui-muted,#67756b)}
- .aggregation-caption,.aggregation-empty{margin:0;color:var(--ui-muted,#67756b);font-size:13px;line-height:1.5}
+ .aggregation-empty{margin:0;color:var(--ui-muted,#67756b);font-size:13px;line-height:1.5}
  .aggregation-warning{margin:8px 0;padding:8px;border:1px solid #c9b77a;border-radius:8px;background:#fffaf0;color:#654f16;font-size:13px;line-height:1.5}
 }
 @media screen and (max-width:767px){

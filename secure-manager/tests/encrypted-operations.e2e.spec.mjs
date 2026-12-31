@@ -1627,15 +1627,67 @@ test.describe('iPad相当のシフト集計表示',()=>{
   await start.fill('2026-12-30T09:30');await end.fill('2027-01-03T23:45');
   await expect(start).toHaveValue('2026-12-30T09:30');
   await expect(end).toHaveValue('2027-01-03T23:45');
+  await expect(editor.locator('.aggregation-caption')).toHaveCount(0);
+  await expect(editor).not.toContainText('元の連続勤務で休憩を判定');
+  await expect(editor.getByLabel('休憩時間を差し引く')).toBeChecked();
+  await expect(editor).toContainText('6〜8時間：45分／8時間超：60分');
   for(const viewport of [{width:834,height:1194},{width:1194,height:834},{width:768,height:1024}]){
    await page.setViewportSize(viewport);
    const [a,b,c]=await Promise.all([start.boundingBox(),end.boundingBox(),editor.locator('.aggregation-scope').boundingBox()]);
    expect(a.height).toBeCloseTo(c.height,0);expect(b.height).toBeCloseTo(c.height,0);
    expect(Math.abs(a.y-c.y)).toBeLessThan(2);expect(Math.abs(b.y-c.y)).toBeLessThan(2);
+   for(const input of [start,end]){
+    const textStyle=await input.evaluate(e=>{const s=getComputedStyle(e);return {top:s.paddingTop,bottom:s.paddingBottom,left:s.paddingLeft,right:s.paddingRight,align:s.textAlign,line:s.lineHeight,overflow:e.scrollWidth>e.clientWidth+2};});
+    expect(textStyle).toEqual({top:'0px',bottom:'0px',left:'8px',right:'8px',align:'left',line:'24px',overflow:false});
+   }
    expect(b.x-a.x-a.width).toBeGreaterThanOrEqual(12);expect(c.x-b.x-b.width).toBeGreaterThanOrEqual(12);
    expect(await editor.evaluate(e=>e.scrollWidth<=e.clientWidth+2)).toBe(true);
    await editor.getByRole('button',{name:'全店舗',exact:true}).click();
    await expect(editor.getByRole('button',{name:'全店舗',exact:true})).toHaveAttribute('aria-pressed','true');
   }
+ });
+});
+
+test.describe('コンパクトな設定メニュー',()=>{
+ test.use({locale:'ja-JP',isMobile:true,hasTouch:true,viewport:{width:834,height:1194}});
+ test('承認済み2列5段・1列切替、10項目・状態・画面遷移を維持',async({page})=>{
+  const external=[];
+  await page.route('**/*',route=>{if(new URL(route.request().url()).hostname==='127.0.0.1')return route.continue();external.push(route.request().url());return route.abort();});
+  await openApp(page);const before=await savedRoot(page);
+  await page.locator('#settings').click();
+  const menu=page.locator('#settings-page .settings-menu'),groups=menu.locator('.settings-group');
+  const groupsExpected=[['店舗管理','従業員管理','従業員リスト','シフト集計','固定作業設定'],['バックアップ','複数端末共有','従業員閲覧','端末の本人確認','ロック']];
+  await expect(menu.getByRole('heading')).toHaveText(['店舗・シフト','データ・端末']);
+  await expect(groups).toHaveCount(2);await expect(menu.getByRole('button')).toHaveCount(10);
+  for(let i=0;i<2;i++)await expect(groups.nth(i).getByRole('button')).toHaveText(groupsExpected[i]);
+  await expect(page.locator('#settings-store')).toBeVisible();await expect(page.locator('#backup-date')).toBeVisible();await expect(page.locator('#cloud-sync-status')).toBeVisible();
+  await expect(page.locator('#offline-status')).toHaveAttribute('role','status');
+  for(const width of [1194,834,768,641,640,390,320]){
+   await page.setViewportSize({width,height:834});
+   const a=await groups.nth(0).boundingBox(),b=await groups.nth(1).boundingBox();
+   expect(await menu.evaluate(e=>e.scrollWidth<=e.clientWidth+1)).toBe(true);
+   expect(await page.locator('#settings-page').evaluate(e=>e.scrollWidth<=e.clientWidth+1)).toBe(true);
+   if(width>640){expect(Math.abs(a.y-b.y)).toBeLessThan(2);expect(b.x-a.x-a.width).toBeGreaterThanOrEqual(20);expect(Math.abs(a.width-b.width)).toBeLessThan(2);expect(Math.abs(a.height-b.height)).toBeLessThan(2);expect(a.height).toBeLessThan(330);}
+   else{expect(Math.abs(a.x-b.x)).toBeLessThan(2);expect(b.y-a.y-a.height).toBeGreaterThanOrEqual(14);}
+   for(const button of await menu.getByRole('button').all()){
+    const rect=await button.boundingBox();expect(rect.height).toBeGreaterThanOrEqual(44);expect(rect.width).toBeGreaterThanOrEqual(44);expect(await button.evaluate(e=>e.scrollWidth<=e.clientWidth+1)).toBe(true);
+   }
+  }
+  // Larger labels wrap within their row and never cover another control.
+  await menu.getByRole('button').evaluateAll(items=>items.forEach(e=>{e.style.fontSize='32px';}));
+  expect(await menu.evaluate(e=>e.scrollWidth<=e.clientWidth+1)).toBe(true);
+  const rects=await groups.nth(1).getByRole('button').evaluateAll(items=>items.map(e=>({top:e.getBoundingClientRect().top,bottom:e.getBoundingClientRect().bottom,scroll:e.scrollWidth,client:e.clientWidth})));
+  for(let i=0;i<rects.length;i++){expect(rects[i].scroll).toBeLessThanOrEqual(rects[i].client+1);if(i)expect(rects[i].top).toBeGreaterThanOrEqual(rects[i-1].bottom-1);}
+  await menu.getByRole('button').evaluateAll(items=>items.forEach(e=>e.style.removeProperty('font-size')));
+  await page.setViewportSize({width:1194,height:834});
+  // Open and close the existing routes without edits, network access or sync changes.
+  for(const [id,title] of [['stores','店舗管理'],['employees','従業員管理'],['aggregate-settings','シフト集計'],['fixed','固定作業設定'],['backup','バックアップ・復元'],['cloud-sync','移行検証'],['employee-view','従業員閲覧'],['vault-biometric','端末の本人確認']]){
+   await page.locator('#'+id).click();await expect(page.locator('#dialog-title')).toHaveText(title);
+   if(id==='employee-view')await expect(page.locator('#dialog-body [role=status]')).toHaveText('連携：OFF');
+   await page.locator('#close').click();await expect(menu).toBeVisible();
+  }
+  await page.locator('#birthday-list').click();await expect(page.locator('#birthday-page')).toBeVisible();await page.locator('#birthday-back').click();await expect(menu).toBeVisible();
+  expect(await savedRoot(page)).toEqual(before);expect(external).toEqual([]);
+  await page.locator('#vault-lock').click();await expect(page.locator('#vault-gate')).toBeVisible();await expect(page.locator('.appbar')).toBeHidden();
  });
 });
